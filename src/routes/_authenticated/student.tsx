@@ -53,7 +53,7 @@ function StudentPage() {
   );
   return (
     <Tabs value={tab ?? "home"} onValueChange={(value) => navigate({ to: "/student", search: { tab: value } })}>
-      <TabsContent value="home"><section className="flex max-w-2xl flex-col items-center gap-4 rounded-xl border bg-card p-10 text-center"><KodarLogo className="size-24" /><h1 className="font-display text-4xl">Kodar</h1><p className="text-muted-foreground">Welcome, {me.std_name || "student"}. Use the Tasks menu to browse tasks or follow your applications.</p></section></TabsContent>
+      <TabsContent value="home"><section className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><KodarLogo className="size-24 shadow-lg rounded-2xl" /><h1 className="font-display text-5xl tracking-[0.3em]">KODAR</h1><p className="max-w-md rounded-lg bg-background/70 px-4 py-2 text-muted-foreground backdrop-blur-sm">Use the Tasks menu to browse tasks or follow your applications.</p></section></TabsContent>
       <TabsContent value="tasks"><BrowseTasks uid={user.id} /></TabsContent>
       <TabsContent value="apps"><MyApplications uid={user.id} /></TabsContent>
       <TabsContent value="profile"><Profile uid={user.id} /><div className="mt-4 max-w-2xl rounded-xl border bg-card p-4 text-sm"><StatusBadge s="Accepted" /> <span className="ml-2">Your CV passed with score {me.cv_score}%.</span></div></TabsContent>
