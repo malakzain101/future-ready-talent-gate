@@ -33,3 +33,4 @@ use the editor.
 - CV screening score is computed in the `screen_application` DB trigger, never in the client — students cannot forge scores.
 - The single company admin is provisioned by `ensureCompanyAdmin` from secrets on login; the signup trigger skips users with app_metadata.is_company.
 - Roles live in `user_roles` (company/student) checked via `has_role`.
+- Task access for students is gated in RLS by `cv_accepted()`; profile CV is screened by the `screen_student_cv` trigger — never trust client status.

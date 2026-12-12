@@ -20,6 +20,18 @@ const sel = "h-9 w-full rounded-md border border-input bg-card px-3 text-sm";
 
 function StudentPage() {
   const { user } = Route.useRouteContext();
+  const { data: me, isLoading } = useQuery({ queryKey: ["student", user.id], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", user.id).single()).data });
+  if (isLoading || !me) return null;
+  if (me.cv_status !== "Accepted") return (
+    <div>
+      <div className="max-w-2xl rounded-xl border bg-card p-6">
+        <h2 className="font-display text-2xl">Submit your CV first</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Your CV is screened automatically. Once it is accepted you get access to the tasks.</p>
+        {me.cv_status !== "Not submitted" && <p className="mt-3 text-sm"><StatusBadge s={me.cv_status} /> <span className="ml-2 font-medium">Score: {me.cv_score ?? 0}%</span> · <span className="text-muted-foreground">{me.cv_reason}</span></p>}
+      </div>
+      <CvSection uid={user.id} />
+    </div>
+  );
   return (
     <Tabs defaultValue="tasks">
       <TabsList><TabsTrigger value="tasks">Browse tasks</TabsTrigger><TabsTrigger value="apps">My applications</TabsTrigger><TabsTrigger value="profile">Profile</TabsTrigger></TabsList>
@@ -122,7 +134,7 @@ function CvForm({ p, uid, onSaved }: { p: CvRow; uid: string; onSaved: () => voi
       }).eq("std_id", uid);
       if (error) throw error;
     },
-    onSuccess: () => { onSaved(); toast.success("CV saved — it will be used for every application"); },
+    onSuccess: () => { onSaved(); toast.success("CV saved and screened"); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save CV"),
   });
   const submit = (e: FormEvent) => { e.preventDefault(); m.mutate(); };

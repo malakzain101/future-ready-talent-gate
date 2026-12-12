@@ -157,6 +157,9 @@ export type Database = {
           course_source: string | null
           created_at: string
           cv: string | null
+          cv_reason: string | null
+          cv_score: number | null
+          cv_status: string
           date_of_birth: string | null
           education_progress: string | null
           email: string
@@ -177,6 +180,9 @@ export type Database = {
           course_source?: string | null
           created_at?: string
           cv?: string | null
+          cv_reason?: string | null
+          cv_score?: number | null
+          cv_status?: string
           date_of_birth?: string | null
           education_progress?: string | null
           email: string
@@ -196,6 +202,9 @@ export type Database = {
           course_source?: string | null
           created_at?: string
           cv?: string | null
+          cv_reason?: string | null
+          cv_score?: number | null
+          cv_status?: string
           date_of_birth?: string | null
           education_progress?: string | null
           email?: string
@@ -302,6 +311,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cv_accepted: { Args: { _uid: string }; Returns: boolean }
       get_my_company_email: {
         Args: Record<PropertyKey, never>
         Returns: string
