@@ -39,7 +39,7 @@ function Layout() {
   }
 
   const linkCls = "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground";
-  const active = {{ className: "bg-secondary text-secondary-foreground" }};
+  const active = { className: "bg-secondary text-secondary-foreground" };
   const nav = isCompany ? <>
     <Link to="/company" search={{ tab: "tasks" }} className={linkCls} activeProps={active}><LayoutDashboard className="size-4" />Company</Link>
     <Link to="/company" search={{ tab: "profile" }} className={linkCls} activeProps={active}><UserRound className="size-4" />Company profile</Link>
