@@ -1,6 +1,7 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BriefcaseBusiness, LayoutDashboard, LogOut, UserRound } from "lucide-react";
+import { BriefcaseBusiness, ChevronDown, Home, LayoutDashboard, ListChecks, LogOut, UserRound } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { StudentAvatar } from "@/components/StudentAvatar";
@@ -37,23 +38,32 @@ function Layout() {
     navigate({ to: "/", replace: true });
   }
 
-  const dashboardLink = isCompany
-    ? <Link to="/company" search={{ tab: "tasks" }} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground" activeProps={{ className: "bg-secondary text-secondary-foreground" }}><LayoutDashboard className="size-4" />Company</Link>
-    : <Link to="/student" search={{ tab: "tasks" }} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground" activeProps={{ className: "bg-secondary text-secondary-foreground" }}><LayoutDashboard className="size-4" />Student</Link>;
-  const profileLink = isCompany
-    ? <Link to="/company" search={{ tab: "profile" }} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground" activeProps={{ className: "bg-secondary text-secondary-foreground" }}><UserRound className="size-4" />Company profile</Link>
-    : <Link to="/student" search={{ tab: "profile" }} className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground" activeProps={{ className: "bg-secondary text-secondary-foreground" }}><UserRound className="size-4" />Profile</Link>;
+  const linkCls = "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground";
+  const active = {{ className: "bg-secondary text-secondary-foreground" }};
+  const nav = isCompany ? <>
+    <Link to="/company" search={{ tab: "tasks" }} className={linkCls} activeProps={active}><LayoutDashboard className="size-4" />Company</Link>
+    <Link to="/company" search={{ tab: "profile" }} className={linkCls} activeProps={active}><UserRound className="size-4" />Company profile</Link>
+  </> : <>
+    <Link to="/student" search={{ tab: "home" }} className={linkCls} activeProps={active}><Home className="size-4" />Home</Link>
+    <Collapsible defaultOpen>
+      <CollapsibleTrigger className={linkCls + " w-full group"}><ListChecks className="size-4" />Tasks<ChevronDown className="ml-auto size-4 transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
+      <CollapsibleContent className="ml-6 mt-1 flex flex-col gap-1 border-l pl-2">
+        <Link to="/student" search={{ tab: "tasks" }} className={linkCls} activeProps={active}>Browse tasks</Link>
+        <Link to="/student" search={{ tab: "apps" }} className={linkCls} activeProps={active}>My applications</Link>
+      </CollapsibleContent>
+    </Collapsible>
+    <Link to="/student" search={{ tab: "profile" }} className={linkCls} activeProps={active}><UserRound className="size-4" />Profile</Link>
+  </>;
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[250px_1fr]">
       <aside className="flex flex-col border-b bg-card md:min-h-screen md:border-b-0 md:border-r">
         <div className="flex items-center gap-3 px-5 py-5">
           {isCompany ? <span className="flex size-10 items-center justify-center rounded-full bg-secondary"><BriefcaseBusiness className="size-5" /></span> : <StudentAvatar path={student?.avatar_path} name={student?.std_name ?? "Student"} />}
-          <div><p className="font-display text-lg leading-tight">Micro-Internship</p><p className="text-xs text-muted-foreground">{isCompany ? "Company workspace" : "Student workspace"}</p></div>
+          <div className="min-w-0">{isCompany ? <><p className="font-display text-lg leading-tight">Micro-Internship</p><p className="text-xs text-muted-foreground">Company workspace</p></> : <p className="truncate font-display text-lg leading-tight">{student?.std_name || "Student"}</p>}</div>
         </div>
         <nav className="flex gap-2 px-4 pb-4 md:flex-col md:pt-4" aria-label="Workspace navigation">
-          {dashboardLink}
-          {profileLink}
+          {nav}
         </nav>
         <div className="mt-auto border-t p-4">
           <Button variant="outline" className="w-full justify-start" onClick={signOut}><LogOut className="size-4" />Sign out</Button>

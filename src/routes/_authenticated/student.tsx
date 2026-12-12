@@ -13,12 +13,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StudentAvatar } from "@/components/StudentAvatar";
+import { KodarLogo } from "@/components/KodarLogo";
 
 export const Route = createFileRoute("/_authenticated/student")({
-  validateSearch: (search): { tab?: string } => ({ tab: typeof search["tab"] === "string" ? search["tab"] : "tasks" }),
+  validateSearch: (search): { tab?: string } => ({ tab: typeof search["tab"] === "string" ? search["tab"] : "home" }),
   head: () => ({ meta: [{ title: "Student dashboard — Micro-Internship" }, { name: "description", content: "Browse tasks, apply and track your applications." }, { property: "og:title", content: "Student dashboard" }, { property: "og:description", content: "Browse tasks and apply." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: StudentPage,
 });
@@ -51,8 +52,8 @@ function StudentPage() {
     </div>
   );
   return (
-    <Tabs value={tab ?? "tasks"} onValueChange={(value) => navigate({ to: "/student", search: { tab: value } })}>
-      <TabsList><TabsTrigger value="tasks">Browse tasks</TabsTrigger><TabsTrigger value="apps">My applications</TabsTrigger><TabsTrigger value="profile">Profile</TabsTrigger></TabsList>
+    <Tabs value={tab ?? "home"} onValueChange={(value) => navigate({ to: "/student", search: { tab: value } })}>
+      <TabsContent value="home"><section className="flex max-w-2xl flex-col items-center gap-4 rounded-xl border bg-card p-10 text-center"><KodarLogo className="size-24" /><h1 className="font-display text-4xl">Kodar</h1><p className="text-muted-foreground">Welcome, {me.std_name || "student"}. Use the Tasks menu to browse tasks or follow your applications.</p></section></TabsContent>
       <TabsContent value="tasks"><BrowseTasks uid={user.id} /></TabsContent>
       <TabsContent value="apps"><MyApplications uid={user.id} /></TabsContent>
       <TabsContent value="profile"><Profile uid={user.id} /><div className="mt-4 max-w-2xl rounded-xl border bg-card p-4 text-sm"><StatusBadge s="Accepted" /> <span className="ml-2">Your CV passed with score {me.cv_score}%.</span></div></TabsContent>
