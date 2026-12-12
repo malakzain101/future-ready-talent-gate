@@ -22,12 +22,18 @@ function StudentPage() {
   const { user } = Route.useRouteContext();
   const { data: me, isLoading } = useQuery({ queryKey: ["student", user.id], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", user.id).single()).data });
   if (isLoading || !me) return null;
+  if (me.cv_status === "Rejected") return (
+    <div className="max-w-2xl rounded-xl border bg-card p-6">
+      <h2 className="font-display text-2xl">Your CV was not accepted</h2>
+      <p className="mt-3 text-sm"><StatusBadge s="Rejected" /> <span className="ml-2 font-medium">Score: {me.cv_score ?? 0}%</span> · <span className="text-muted-foreground">{me.cv_reason}</span></p>
+      <p className="mt-3 text-sm text-muted-foreground">The CV can be submitted only once, so you don't have access to the tasks.</p>
+    </div>
+  );
   if (me.cv_status !== "Accepted") return (
     <div>
       <div className="max-w-2xl rounded-xl border bg-card p-6">
         <h2 className="font-display text-2xl">Submit your CV first</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Your CV is screened automatically. Once it is accepted you get access to the tasks.</p>
-        {me.cv_status !== "Not submitted" && <p className="mt-3 text-sm"><StatusBadge s={me.cv_status} /> <span className="ml-2 font-medium">Score: {me.cv_score ?? 0}%</span> · <span className="text-muted-foreground">{me.cv_reason}</span></p>}
+        <p className="mt-1 text-sm text-muted-foreground">You can submit your CV only once. The company evaluates it automatically: if it is accepted, all task categories open for you; if it is rejected, you won't have access to the tasks.</p>
       </div>
       <CvSection uid={user.id} />
     </div>
@@ -37,7 +43,7 @@ function StudentPage() {
       <TabsList><TabsTrigger value="tasks">Browse tasks</TabsTrigger><TabsTrigger value="apps">My applications</TabsTrigger><TabsTrigger value="profile">Profile</TabsTrigger></TabsList>
       <TabsContent value="tasks"><BrowseTasks uid={user.id} /></TabsContent>
       <TabsContent value="apps"><MyApplications uid={user.id} /></TabsContent>
-      <TabsContent value="profile"><Profile uid={user.id} /><CvSection uid={user.id} /></TabsContent>
+      <TabsContent value="profile"><Profile uid={user.id} /><div className="mt-4 max-w-2xl rounded-xl border bg-card p-4 text-sm"><StatusBadge s="Accepted" /> <span className="ml-2">Your CV was accepted ({me.cv_score}%).</span></div></TabsContent>
     </Tabs>
   );
 }
@@ -134,7 +140,7 @@ function CvForm({ p, uid, onSaved }: { p: CvRow; uid: string; onSaved: () => voi
       }).eq("std_id", uid);
       if (error) throw error;
     },
-    onSuccess: () => { onSaved(); toast.success("CV saved and screened"); },
+    onSuccess: () => { onSaved(); toast.success("CV submitted"); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save CV"),
   });
   const submit = (e: FormEvent) => { e.preventDefault(); m.mutate(); };
@@ -150,7 +156,7 @@ function CvForm({ p, uid, onSaved }: { p: CvRow; uid: string; onSaved: () => voi
       <div className="space-y-1.5"><Label htmlFor="eng">English level *</Label><select id="eng" className={sel} value={v.english_level} onChange={(e) => setV({ ...v, english_level: e.target.value })}><option value="">Select…</option>{["A1", "A2", "B1", "B2", "C1", "C2"].map((l) => <option key={l}>{l}</option>)}</select></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="edu">Education progress *</Label><select id="edu" className={sel} value={v.education_progress} onChange={(e) => setV({ ...v, education_progress: e.target.value })}><option value="">Select…</option><option value="year1">Year 1</option><option value="year2">Year 2</option><option value="year3">Year 3</option><option value="year4">Year 4</option><option value="graduate">Graduate</option></select></div>
       <p className="text-xs text-muted-foreground sm:col-span-2">Mandatory: GPA above 2.0 and a related software course. Scored (pass at 80%): English B1+ 30, volunteering 25, education progress 45.</p>
-      <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>{m.isPending ? "Saving…" : "Save CV"}</Button>
+      <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>{m.isPending ? "Submitting…" : "Submit CV (one time only)"}</Button>
     </form>
   );
 }
