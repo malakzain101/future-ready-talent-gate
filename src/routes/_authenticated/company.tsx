@@ -24,7 +24,12 @@ const err = (e: unknown) => toast.error(e instanceof Error ? e.message : "Someth
 
 function CompanyPage() {
   const { user } = Route.useRouteContext();
-  const { data: company } = useQuery({ queryKey: ["company", user.id], queryFn: async () => (await supabase.from("companies").select("*").eq("user_id", user.id).single()).data });
+  const { data: company } = useQuery({ queryKey: ["company", user.id], queryFn: async () => {
+    const { data } = await supabase.from("companies").select("comp_id, user_id, comp_name, industry, web_url, required_skills").eq("user_id", user.id).single();
+    if (!data) return null;
+    const { data: email } = await supabase.rpc("get_my_company_email");
+    return { ...data, comp_email: email ?? null };
+  } });
   if (!company) return null;
   return (
     <Tabs defaultValue="tasks">
