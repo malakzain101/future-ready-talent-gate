@@ -51,7 +51,7 @@ function StudentPage() {
     </div>
   );
   return (
-    <Tabs value={tab} onValueChange={(value) => navigate({ to: "/student", search: { tab: value } })}>
+    <Tabs value={tab ?? "tasks"} onValueChange={(value) => navigate({ to: "/student", search: { tab: value } })}>
       <TabsList><TabsTrigger value="tasks">Browse tasks</TabsTrigger><TabsTrigger value="apps">My applications</TabsTrigger><TabsTrigger value="profile">Profile</TabsTrigger></TabsList>
       <TabsContent value="tasks"><BrowseTasks uid={user.id} /></TabsContent>
       <TabsContent value="apps"><MyApplications uid={user.id} /></TabsContent>
@@ -196,10 +196,11 @@ function MyApplications({ uid }: { uid: string }) {
   const { data: apps = [] } = useQuery({ queryKey: ["my-apps-full", uid], queryFn: async () => (await supabase.from("applications").select("*, tasks(title, category, requirements)").eq("std_id", uid).order("applied_at", { ascending: false })).data ?? [] });
   const { data: subs = [] } = useQuery({ queryKey: ["my-subs", uid], queryFn: async () => (await supabase.from("submissions").select("*").eq("std_id", uid)).data ?? [] });
   const { data: evs = [] } = useQuery({ queryKey: ["my-evs", uid], queryFn: async () => (await supabase.from("evaluations").select("*").eq("std_id", uid)).data ?? [] });
+  const { data: openings = [] } = useQuery({ queryKey: ["my-openings", uid], queryFn: async () => (await supabase.from("task_openings").select("*").eq("std_id", uid)).data ?? [] });
   const [drafts, setDrafts] = useState<Record<string, { link: string; summary: string }>>({});
   const open = useMutation({
     mutationFn: async (taskId: string) => openTask({ data: { taskId } }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["my-apps-full", uid] }); toast.success("Task opened — your start time was recorded"); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["my-openings", uid] }); toast.success("Task opened — your start time was recorded"); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not open task"),
   });
   const submit = useMutation({
@@ -213,6 +214,7 @@ function MyApplications({ uid }: { uid: string }) {
       qc.invalidateQueries({ queryKey: ["my-subs", uid] });
       qc.invalidateQueries({ queryKey: ["my-evs", uid] });
       qc.invalidateQueries({ queryKey: ["my-apps-full", uid] });
+      qc.invalidateQueries({ queryKey: ["my-openings", uid] });
       if (result.warning) toast.warning(result.warning);
       else if (result.evaluation) result.evaluation.passed ? toast.success(`Task submitted and passed with ${result.evaluation.grade}%`) : toast.error(`Task submitted — automatic score ${result.evaluation.grade}%`);
     },
@@ -226,13 +228,14 @@ function MyApplications({ uid }: { uid: string }) {
         const ev = evs.find((e) => e.task_id === a.task_id);
         const draft = drafts[a.task_id] ?? { link: "", summary: "" };
         const requirements = a.tasks?.requirements.split("\n").filter(Boolean) ?? [];
+        const openedAt = openings.find((opening) => opening.task_id === a.task_id)?.opened_at ?? null;
         return (
           <article key={a.task_id} className="rounded-xl border bg-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-display text-lg">{a.tasks?.title}</h3><StatusBadge s={a.application_status} /></div>
             <p className="mt-2 text-sm"><span className="font-medium">CV score: {a.match_score ?? 0}%</span> · <span className="text-muted-foreground">{a.screening_reason}</span></p>
-            {a.opened_at && <p className="mt-2 text-xs text-muted-foreground">Opened at: {formatDateTime(a.opened_at)}</p>}
-            {a.application_status === "Accepted" && !sub && !a.opened_at && <Button className="mt-4" onClick={() => open.mutate(a.task_id)} disabled={open.isPending}>Open task</Button>}
-            {a.application_status === "Accepted" && !sub && a.opened_at && (
+            {openedAt && <p className="mt-2 text-xs text-muted-foreground">Opened at: {formatDateTime(openedAt)}</p>}
+            {a.application_status === "Accepted" && !sub && !openedAt && <Button className="mt-4" onClick={() => open.mutate(a.task_id)} disabled={open.isPending}>Open task</Button>}
+            {a.application_status === "Accepted" && !sub && openedAt && (
               <div className="mt-4 space-y-3 rounded-lg border p-4">
                 <div><p className="text-sm font-medium">Requirements — automatic pass mark: 70%</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{requirements.map((r) => <li key={r}>{r}</li>)}</ul></div>
                 <div className="space-y-1.5"><Label htmlFor={`link-${a.task_id}`}>Solution link</Label><Input id={`link-${a.task_id}`} placeholder="https://github.com/…" value={draft.link} onChange={(e) => setDrafts({ ...drafts, [a.task_id]: { ...draft, link: e.target.value } })} /></div>
@@ -257,7 +260,7 @@ function Profile({ uid }: { uid: string }) {
   const qc = useQueryClient();
   const { data: s } = useQuery({ queryKey: ["student", uid], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", uid).single()).data });
   if (!s) return null;
-  return <ProfileForm key={s.std_id} s={s} onSaved={() => qc.invalidateQueries({ queryKey: ["student", uid] })} />;
+  return <ProfileForm key={s.std_id} s={s} onSaved={() => { qc.invalidateQueries({ queryKey: ["student", uid] }); qc.invalidateQueries({ queryKey: ["student-summary", uid] }); }} />;
 }
 
 function ProfileForm({ s, onSaved }: { s: { std_id: string; std_name: string; std_uni: string | null; date_of_birth: string | null; skill: string[]; phone: string[]; email: string; avatar_path: string | null }; onSaved: () => void }) {

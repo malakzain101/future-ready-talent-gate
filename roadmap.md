@@ -1,11 +1,11 @@
 # Roadmap
 
-- [ ] Final CV result screen, one-time evaluation, and Apply to Task flow
-- [ ] Vertical workspace navigation with profile links and bottom sign-out
-- [ ] Student profile photo upload and display
-- [ ] Task requirements, opened/submitted timestamps, and automatic 70% solution evaluation
-- [ ] Company submission review with automatic evaluation results
-- [ ] Add 2 realistic tasks to 19 categories and leave 3 categories empty
-- [ ] Auth confirmation returns to this website
+- [x] Final CV result screen, one-time evaluation, and Apply to Task flow
+- [x] Vertical workspace navigation with profile links and bottom sign-out
+- [x] Student profile photo upload and display
+- [x] Task requirements, opened/submitted timestamps, and automatic 70% solution evaluation
+- [x] Company submission review with automatic evaluation results
+- [x] Add tasks to 19 categories and leave Blockchain, Networking, and Technical Writing empty
+- [x] Auth confirmation returns to this website (origin and allowed redirect verified; email click not tested)
 - [ ] CV and task submission confirmation emails (blocked: sender domain setup)
-- [ ] Verify core student/company flows and run targeted tests
+- [x] Verify student CV/apply/photo/open/submit and company review flows; 8 tests passed

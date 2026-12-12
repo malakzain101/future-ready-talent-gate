@@ -12,23 +12,26 @@ export const openTaskForWork = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: application, error } = await context.supabase
       .from("applications")
-      .select("application_status, opened_at")
+      .select("application_status")
       .eq("std_id", context.userId)
       .eq("task_id", data.taskId)
       .single();
     if (error || !application || application.application_status !== "Accepted") throw new Error("This task is not available for submission");
-    if (application.opened_at) return { openedAt: application.opened_at };
-
-    const openedAt = new Date().toISOString();
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error: updateError } = await supabaseAdmin
-      .from("applications")
-      .update({ opened_at: openedAt })
+    const { data: existing } = await context.supabase
+      .from("task_openings")
+      .select("opened_at")
       .eq("std_id", context.userId)
       .eq("task_id", data.taskId)
-      .is("opened_at", null);
-    if (updateError) throw new Error("Could not record the task opening time");
-    return { openedAt };
+      .maybeSingle();
+    if (existing) return { openedAt: existing.opened_at };
+
+    const { data: opening, error: insertError } = await context.supabase
+      .from("task_openings")
+      .insert({ std_id: context.userId, task_id: data.taskId })
+      .select("opened_at")
+      .single();
+    if (insertError || !opening) throw new Error("Could not record the task opening time");
+    return { openedAt: opening.opened_at };
   });
 
 const submissionSchema = z.object({
@@ -52,7 +55,7 @@ export const submitSolution = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: application, error } = await context.supabase
       .from("applications")
-      .select("application_status, opened_at, tasks(title, task_discrip, requirements)")
+      .select("application_status, tasks(title, task_discrip, requirements)")
       .eq("std_id", context.userId)
       .eq("task_id", data.taskId)
       .single();
@@ -62,17 +65,21 @@ export const submitSolution = createServerFn({ method: "POST" })
     const requirements = parseRequirements(task?.requirements ?? "");
     if (!task || requirements.length === 0) throw new Error("The company must add task requirements before automatic evaluation");
 
-    let openedAt = application.opened_at;
+    const { data: existingOpening } = await context.supabase
+      .from("task_openings")
+      .select("opened_at")
+      .eq("std_id", context.userId)
+      .eq("task_id", data.taskId)
+      .maybeSingle();
+    let openedAt = existingOpening?.opened_at ?? null;
     if (!openedAt) {
-      openedAt = new Date().toISOString();
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { error: openError } = await supabaseAdmin
-        .from("applications")
-        .update({ opened_at: openedAt })
-        .eq("std_id", context.userId)
-        .eq("task_id", data.taskId)
-        .is("opened_at", null);
-      if (openError) throw new Error("Could not record the task opening time");
+      const { data: opening, error: openError } = await context.supabase
+        .from("task_openings")
+        .insert({ std_id: context.userId, task_id: data.taskId })
+        .select("opened_at")
+        .single();
+      if (openError || !opening) throw new Error("Could not record the task opening time");
+      openedAt = opening.opened_at;
     }
 
     const { data: submission, error: insertError } = await context.supabase

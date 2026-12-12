@@ -266,6 +266,33 @@ export type Database = {
           },
         ]
       }
+      task_openings: {
+        Row: {
+          opened_at: string
+          std_id: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          opened_at?: string
+          std_id: string
+          task_id: string
+        }
+        Update: {
+          opened_at?: string
+          std_id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_openings_std_id_task_id_fkey"
+            columns: ["std_id", "task_id"]
+            isOneToOne: true
+            referencedRelation: "applications"
+            referencedColumns: ["std_id", "task_id"]
+          },
+        ]
+      }
       tasks: {
         Row: {
           category: string

@@ -38,7 +38,7 @@ function CompanyPage() {
   } });
   if (!company) return null;
   return (
-    <Tabs value={tab} onValueChange={(value) => navigate({ to: "/company", search: { tab: value } })}>
+    <Tabs value={tab ?? "tasks"} onValueChange={(value) => navigate({ to: "/company", search: { tab: value } })}>
       <TabsList><TabsTrigger value="tasks">Tasks</TabsTrigger><TabsTrigger value="apps">Applications</TabsTrigger><TabsTrigger value="subs">Submissions</TabsTrigger><TabsTrigger value="profile">Company profile</TabsTrigger></TabsList>
       <TabsContent value="tasks"><TasksTab compId={company.comp_id} /></TabsContent>
       <TabsContent value="apps"><AppsTab /></TabsContent>
@@ -125,13 +125,14 @@ function AppsTab() {
 }
 
 function SubsTab() {
-  const { data: subs = [] } = useQuery({ queryKey: ["all-subs"], queryFn: async () => (await supabase.from("submissions").select("*, applications(opened_at, tasks(title), students(std_name, avatar_path))").order("submitted_at", { ascending: false })).data ?? [] });
+  const { data: subs = [] } = useQuery({ queryKey: ["all-subs"], queryFn: async () => (await supabase.from("submissions").select("*, applications(tasks(title), students(std_name, avatar_path))").order("submitted_at", { ascending: false })).data ?? [] });
   const { data: evs = [] } = useQuery({ queryKey: ["all-evs"], queryFn: async () => (await supabase.from("evaluations").select("*")).data ?? [] });
+  const { data: openings = [] } = useQuery({ queryKey: ["all-openings"], queryFn: async () => (await supabase.from("task_openings").select("*")).data ?? [] });
   if (subs.length === 0) return <p className="mt-8 text-muted-foreground">No submissions yet.</p>;
-  return <div className="mt-6 space-y-3">{subs.map((s) => <SubCard key={s.std_id + s.task_id} s={s} ev={evs.find((e) => e.std_id === s.std_id && e.task_id === s.task_id)} />)}</div>;
+  return <div className="mt-6 space-y-3">{subs.map((s) => <SubCard key={s.std_id + s.task_id} s={s} openedAt={openings.find((o) => o.std_id === s.std_id && o.task_id === s.task_id)?.opened_at ?? null} ev={evs.find((e) => e.std_id === s.std_id && e.task_id === s.task_id)} />)}</div>;
 }
 
-function SubCard({ s, ev }: { s: { std_id: string; task_id: string; sol_link: string; solution_summary: string; submitted_at: string; applications: { opened_at: string | null; tasks: { title: string } | null; students: { std_name: string; avatar_path: string | null } | null } | null }; ev: { grade: number; comment: string | null; evaluation_source: string; requirement_results: unknown } | undefined }) {
+function SubCard({ s, openedAt, ev }: { s: { std_id: string; task_id: string; sol_link: string; solution_summary: string; submitted_at: string; applications: { tasks: { title: string } | null; students: { std_name: string; avatar_path: string | null } | null } | null }; openedAt: string | null; ev: { grade: number; comment: string | null; evaluation_source: string; requirement_results: unknown } | undefined }) {
   const qc = useQueryClient();
   const [grade, setGrade] = useState(ev ? String(ev.grade) : "");
   const [comment, setComment] = useState(ev?.comment ?? "");
@@ -148,7 +149,7 @@ function SubCard({ s, ev }: { s: { std_id: string; task_id: string; sol_link: st
   });
   return <article className="rounded-xl border bg-card p-5">
     <div className="flex items-center gap-3"><StudentAvatar path={s.applications?.students?.avatar_path} name={s.applications?.students?.std_name ?? "Student"} /><h3 className="font-display text-lg">{s.applications?.students?.std_name} — {s.applications?.tasks?.title}</h3></div>
-    <div className="mt-3 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2"><p>Opened at: {formatDateTime(s.applications?.opened_at)}</p><p>Submitted at: {formatDateTime(s.submitted_at)}</p></div>
+    <div className="mt-3 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2"><p>Opened at: {formatDateTime(openedAt)}</p><p>Submitted at: {formatDateTime(s.submitted_at)}</p></div>
     <a href={s.sol_link} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm text-primary underline">{s.sol_link}</a>
     {s.solution_summary && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm">{s.solution_summary}</p>}
     {ev ? <div className="mt-4 rounded-lg border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{ev.grade}/100 · {ev.grade >= 70 ? "Passed" : "Did not pass"}</p><Badge variant="secondary">{ev.evaluation_source} evaluation</Badge></div>{ev.comment && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{ev.comment}</p>}{results.length > 0 && <ul className="mt-3 space-y-2">{results.map((r) => <li key={r.requirement} className="text-sm"><span className={r.met ? "font-medium text-success" : "font-medium text-destructive"}>{r.met ? "Met" : "Not met"}: </span>{r.requirement}{r.evidence && <p className="mt-1 text-xs text-muted-foreground">{r.evidence}</p>}</li>)}</ul>}</div> : <p className="mt-4 text-sm text-muted-foreground">Automatic evaluation is unavailable; you can evaluate this solution below.</p>}

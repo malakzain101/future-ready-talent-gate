@@ -34,3 +34,5 @@ use the editor.
 - The single company admin is provisioned by `ensureCompanyAdmin` from secrets on login; the signup trigger skips users with app_metadata.is_company.
 - Roles live in `user_roles` (company/student) checked via `has_role`.
 - Task access for students is gated in RLS by `cv_accepted()`; profile CV is screened by the `screen_student_cv` trigger — never trust client status.
+- Automatic solution evaluation runs only in `submitSolution` through Lovable AI; the server computes the 70% pass result from requirement evidence, and clients never write automatic evaluations.
+- Task opening timestamps live in `task_openings`, separate from protected application decisions; students insert their own opening once and companies read it.
