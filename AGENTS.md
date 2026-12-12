@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- CV screening score is computed in the `screen_application` DB trigger, never in the client — students cannot forge scores.
+- The single company admin is provisioned by `ensureCompanyAdmin` from secrets on login; the signup trigger skips users with app_metadata.is_company.
+- Roles live in `user_roles` (company/student) checked via `has_role`.

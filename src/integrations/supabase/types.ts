@@ -14,16 +14,280 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      applications: {
+        Row: {
+          application_status: string
+          applied_at: string
+          course_source: string | null
+          cv: string | null
+          education_progress: string | null
+          english_level: string | null
+          gpa: number | null
+          gpa_scale: number | null
+          has_certificate: boolean
+          match_score: number | null
+          screening_reason: string | null
+          std_id: string
+          task_id: string
+          volunteer_programs: number
+        }
+        ComputedFields: never
+        Insert: {
+          application_status?: string
+          applied_at?: string
+          course_source?: string | null
+          cv?: string | null
+          education_progress?: string | null
+          english_level?: string | null
+          gpa?: number | null
+          gpa_scale?: number | null
+          has_certificate?: boolean
+          match_score?: number | null
+          screening_reason?: string | null
+          std_id: string
+          task_id: string
+          volunteer_programs?: number
+        }
+        Update: {
+          application_status?: string
+          applied_at?: string
+          course_source?: string | null
+          cv?: string | null
+          education_progress?: string | null
+          english_level?: string | null
+          gpa?: number | null
+          gpa_scale?: number | null
+          has_certificate?: boolean
+          match_score?: number | null
+          screening_reason?: string | null
+          std_id?: string
+          task_id?: string
+          volunteer_programs?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "applications_std_id_fkey"
+            columns: ["std_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["std_id"]
+          },
+          {
+            foreignKeyName: "applications_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["task_id"]
+          },
+        ]
+      }
+      companies: {
+        Row: {
+          comp_email: string | null
+          comp_id: string
+          comp_name: string
+          created_at: string
+          industry: string | null
+          min_cv_score: number
+          required_skills: string | null
+          user_id: string | null
+          web_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          comp_email?: string | null
+          comp_id?: string
+          comp_name?: string
+          created_at?: string
+          industry?: string | null
+          min_cv_score?: number
+          required_skills?: string | null
+          user_id?: string | null
+          web_url?: string | null
+        }
+        Update: {
+          comp_email?: string | null
+          comp_id?: string
+          comp_name?: string
+          created_at?: string
+          industry?: string | null
+          min_cv_score?: number
+          required_skills?: string | null
+          user_id?: string | null
+          web_url?: string | null
+        }
+        Relationships: []
+      }
+      evaluations: {
+        Row: {
+          comment: string | null
+          evaluated_at: string
+          grade: number
+          std_id: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment?: string | null
+          evaluated_at?: string
+          grade: number
+          std_id: string
+          task_id: string
+        }
+        Update: {
+          comment?: string | null
+          evaluated_at?: string
+          grade?: number
+          std_id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evaluations_std_id_task_id_fkey"
+            columns: ["std_id", "task_id"]
+            isOneToOne: true
+            referencedRelation: "submissions"
+            referencedColumns: ["std_id", "task_id"]
+          },
+        ]
+      }
+      students: {
+        Row: {
+          access_status: string
+          created_at: string
+          date_of_birth: string | null
+          email: string
+          phone: string[]
+          skill: string[]
+          std_id: string
+          std_name: string
+          std_uni: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          access_status?: string
+          created_at?: string
+          date_of_birth?: string | null
+          email: string
+          phone?: string[]
+          skill?: string[]
+          std_id: string
+          std_name: string
+          std_uni?: string | null
+        }
+        Update: {
+          access_status?: string
+          created_at?: string
+          date_of_birth?: string | null
+          email?: string
+          phone?: string[]
+          skill?: string[]
+          std_id?: string
+          std_name?: string
+          std_uni?: string | null
+        }
+        Relationships: []
+      }
+      submissions: {
+        Row: {
+          sol_link: string
+          std_id: string
+          submitted_at: string
+          task_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          sol_link: string
+          std_id: string
+          submitted_at?: string
+          task_id: string
+        }
+        Update: {
+          sol_link?: string
+          std_id?: string
+          submitted_at?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "submissions_std_id_task_id_fkey"
+            columns: ["std_id", "task_id"]
+            isOneToOne: true
+            referencedRelation: "applications"
+            referencedColumns: ["std_id", "task_id"]
+          },
+        ]
+      }
+      tasks: {
+        Row: {
+          category: string
+          comp_id: string
+          created_at: string
+          task_discrip: string
+          task_id: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          comp_id: string
+          created_at?: string
+          task_discrip: string
+          task_id?: string
+          title: string
+        }
+        Update: {
+          category?: string
+          comp_id?: string
+          created_at?: string
+          task_discrip?: string
+          task_id?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tasks_comp_id_fkey"
+            columns: ["comp_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["comp_id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "company" | "student"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +414,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["company", "student"],
+    },
   },
 } as const
