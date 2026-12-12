@@ -1,31 +1,43 @@
 import { TASK_CATEGORIES } from "@/lib/categories";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
+import { CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { openTaskForWork, submitSolution } from "@/lib/submissions.functions";
+import { formatDateTime, readRequirementResults } from "@/lib/evaluation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { StudentAvatar } from "@/components/StudentAvatar";
 
 export const Route = createFileRoute("/_authenticated/student")({
+  validateSearch: (search): { tab?: string } => ({ tab: typeof search["tab"] === "string" ? search["tab"] : "tasks" }),
   head: () => ({ meta: [{ title: "Student dashboard — Micro-Internship" }, { name: "description", content: "Browse tasks, apply and track your applications." }, { property: "og:title", content: "Student dashboard" }, { property: "og:description", content: "Browse tasks and apply." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: StudentPage,
 });
 
 const sel = "h-9 w-full rounded-md border border-input bg-card px-3 text-sm";
+type CvResult = { cv_status: string; cv_score: number | null; cv_reason: string | null };
 
 function StudentPage() {
   const { user } = Route.useRouteContext();
+  const { tab } = Route.useSearch();
+  const navigate = useNavigate();
+  const [cvResult, setCvResult] = useState<CvResult | null>(null);
   const { data: me, isLoading } = useQuery({ queryKey: ["student", user.id], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", user.id).single()).data });
   if (isLoading || !me) return null;
-  if (me.cv_status === "Rejected") return (
+  if (cvResult) return <CvResultPage result={cvResult} onContinue={() => setCvResult(null)} />;
+  if (me.cv_status === "Rejected" || me.cv_status === "Incomplete") return (
     <div className="max-w-2xl rounded-xl border bg-card p-6">
-      <h2 className="font-display text-2xl">Your CV was not accepted</h2>
-      <p className="mt-3 text-sm"><StatusBadge s="Rejected" /> <span className="ml-2 font-medium">Score: {me.cv_score ?? 0}%</span> · <span className="text-muted-foreground">{me.cv_reason}</span></p>
+      <h2 className="font-display text-2xl">Your CV has been rejected</h2>
+      <p className="mt-3 text-sm"><StatusBadge s={me.cv_status} /> <span className="ml-2 font-medium">Score: {me.cv_score ?? 0}%</span> · <span className="text-muted-foreground">{me.cv_reason}</span></p>
       <p className="mt-3 text-sm text-muted-foreground">The CV can be submitted only once, so you don't have access to the tasks.</p>
     </div>
   );
@@ -33,24 +45,36 @@ function StudentPage() {
     <div>
       <div className="max-w-2xl rounded-xl border bg-card p-6">
         <h2 className="font-display text-2xl">Submit your CV first</h2>
-        <p className="mt-1 text-sm text-muted-foreground">You can submit your CV only once. The company evaluates it automatically: if it is accepted, all task categories open for you; if it is rejected, you won't have access to the tasks.</p>
+        <p className="mt-1 text-sm text-muted-foreground">You can submit your CV only once. It is evaluated automatically and the result appears immediately.</p>
       </div>
-      <CvSection uid={user.id} />
+      <CvSection uid={user.id} onEvaluated={setCvResult} />
     </div>
   );
   return (
-    <Tabs defaultValue="tasks">
+    <Tabs value={tab} onValueChange={(value) => navigate({ to: "/student", search: { tab: value } })}>
       <TabsList><TabsTrigger value="tasks">Browse tasks</TabsTrigger><TabsTrigger value="apps">My applications</TabsTrigger><TabsTrigger value="profile">Profile</TabsTrigger></TabsList>
       <TabsContent value="tasks"><BrowseTasks uid={user.id} /></TabsContent>
       <TabsContent value="apps"><MyApplications uid={user.id} /></TabsContent>
-      <TabsContent value="profile"><Profile uid={user.id} /><div className="mt-4 max-w-2xl rounded-xl border bg-card p-4 text-sm"><StatusBadge s="Accepted" /> <span className="ml-2">Your CV was accepted ({me.cv_score}%).</span></div></TabsContent>
+      <TabsContent value="profile"><Profile uid={user.id} /><div className="mt-4 max-w-2xl rounded-xl border bg-card p-4 text-sm"><StatusBadge s="Accepted" /> <span className="ml-2">Your CV passed with score {me.cv_score}%.</span></div></TabsContent>
     </Tabs>
+  );
+}
+
+function CvResultPage({ result, onContinue }: { result: CvResult; onContinue: () => void }) {
+  const passed = result.cv_status === "Accepted";
+  return (
+    <div className="mx-auto mt-10 max-w-xl rounded-2xl border bg-card p-8 text-center shadow-sm">
+      {passed ? <CheckCircle2 className="mx-auto size-14 text-success" /> : <XCircle className="mx-auto size-14 text-destructive" />}
+      <h1 className="mt-5 font-display text-3xl">{passed ? `Your CV has passed with score ${result.cv_score ?? 0}%` : "Your CV has been rejected"}</h1>
+      <p className="mt-3 text-muted-foreground">{result.cv_reason}</p>
+      {passed ? <Button className="mt-6" onClick={onContinue}>Continue to all tasks</Button> : <p className="mt-6 text-sm text-muted-foreground">This was your one CV submission, so task access stays closed.</p>}
+    </div>
   );
 }
 
 function BrowseTasks({ uid }: { uid: string }) {
   const [cat, setCat] = useState("");
-  const [applyTo, setApplyTo] = useState<{ task_id: string; title: string } | null>(null);
+  const [applyTo, setApplyTo] = useState<{ task_id: string; title: string; requirements: string } | null>(null);
   const { data: tasks = [] } = useQuery({ queryKey: ["tasks"], queryFn: async () => (await supabase.from("tasks").select("*, companies(comp_name)").order("created_at", { ascending: false })).data ?? [] });
   const { data: mine = [] } = useQuery({ queryKey: ["my-apps", uid], queryFn: async () => (await supabase.from("applications").select("task_id").eq("std_id", uid)).data ?? [] });
   const cats = [...new Set([...TASK_CATEGORIES, ...tasks.map((t) => t.category)])];
@@ -58,22 +82,24 @@ function BrowseTasks({ uid }: { uid: string }) {
   return (
     <section className="mt-6">
       <div className="flex items-center gap-3"><Label htmlFor="cat">Category</Label><select id="cat" className={`${sel} max-w-xs`} value={cat} onChange={(e) => setCat(e.target.value)}><option value="">All</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></div>
-      {shown.length === 0 && <p className="mt-8 text-muted-foreground">No tasks published yet.</p>}
+      {shown.length === 0 && <p className="mt-8 text-muted-foreground">No tasks published in this category yet.</p>}
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         {shown.map((t) => {
           const applied = mine.some((m) => m.task_id === t.task_id);
+          const requirements = t.requirements.split("\n").filter(Boolean);
           return (
             <article key={t.task_id} className="rounded-xl border bg-card p-5">
               <div className="flex items-start justify-between gap-3"><h3 className="font-display text-xl">{t.title}</h3><Badge variant="secondary">{t.category}</Badge></div>
               <p className="mt-1 text-xs text-muted-foreground">{t.companies?.comp_name}</p>
               <p className="mt-3 text-sm">{t.task_discrip}</p>
-              <Button className="mt-4" size="sm" disabled={applied} onClick={() => setApplyTo(t)}>{applied ? "Applied" : "Apply with CV"}</Button>
+              {requirements.length > 0 && <div className="mt-4"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Requirements</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{requirements.map((r) => <li key={r}>{r}</li>)}</ul></div>}
+              <Button className="mt-4" size="sm" disabled={applied} onClick={() => setApplyTo(t)}>{applied ? "Applied" : "Apply to Task"}</Button>
             </article>
           );
         })}
       </div>
       <Dialog open={!!applyTo} onOpenChange={(o) => !o && setApplyTo(null)}>
-        <DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Apply: {applyTo?.title}</DialogTitle></DialogHeader>{applyTo && <ApplyForm uid={uid} taskId={applyTo.task_id} onDone={() => setApplyTo(null)} />}</DialogContent>
+        <DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Apply to Task: {applyTo?.title}</DialogTitle></DialogHeader>{applyTo && <ApplyForm uid={uid} taskId={applyTo.task_id} onDone={() => setApplyTo(null)} />}</DialogContent>
       </Dialog>
     </section>
   );
@@ -84,79 +110,76 @@ function ApplyForm({ uid, taskId, onDone }: { uid: string; taskId: string; onDon
   const { data: p } = useQuery({ queryKey: ["student", uid], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", uid).single()).data });
   const m = useMutation({
     mutationFn: async () => {
-      if (!p?.cv) throw new Error("Upload your CV in your Profile first");
+      if (!p?.cv || p.cv_status !== "Accepted") throw new Error("Your CV must pass before applying");
       const { data, error } = await supabase.from("applications").insert({
         std_id: uid, task_id: taskId, cv: p.cv, gpa: p.gpa, gpa_scale: p.gpa_scale ?? 4,
         course_source: p.course_source, has_certificate: p.has_certificate,
         volunteer_programs: p.volunteer_programs, english_level: p.english_level, education_progress: p.education_progress,
-      }).select("application_status, match_score, screening_reason").single();
+      }).select("application_status").single();
       if (error) throw error;
       return data;
     },
-    onSuccess: (d) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["my-apps", uid] });
       qc.invalidateQueries({ queryKey: ["my-apps-full", uid] });
-      d.application_status === "Pending" ? toast.success(`CV passed with ${d.match_score}% — waiting for the company`) : toast.error(`${d.application_status}: ${d.screening_reason}`);
+      toast.success("Application submitted — your CV has already passed");
       onDone();
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not apply"),
   });
   if (!p) return null;
-  if (!p.cv) return <p className="text-sm text-muted-foreground">You haven't uploaded your CV yet. Open the <span className="font-medium">Profile</span> tab, upload your CV and fill in your details, then apply.</p>;
-  return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Your CV and details from your profile will be screened automatically. Update them in the Profile tab if needed.</p>
-      <Button className="w-full" onClick={() => m.mutate()} disabled={m.isPending}>{m.isPending ? "Screening…" : "Submit application"}</Button>
-    </div>
-  );
+  return <div className="space-y-4"><p className="text-sm text-muted-foreground">Your accepted CV will be attached automatically. The company will review your application before you can submit a solution.</p><Button className="w-full" onClick={() => m.mutate()} disabled={m.isPending}>{m.isPending ? "Applying…" : "Confirm application"}</Button></div>;
 }
 
-function CvSection({ uid }: { uid: string }) {
+function CvSection({ uid, onEvaluated }: { uid: string; onEvaluated: (result: CvResult) => void }) {
   const qc = useQueryClient();
   const { data: p } = useQuery({ queryKey: ["student", uid], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", uid).single()).data });
   if (!p) return null;
-  return <CvForm key={p.std_id + (p.cv ?? "")} p={p} uid={uid} onSaved={() => qc.invalidateQueries({ queryKey: ["student", uid] })} />;
+  return <CvForm key={p.std_id + (p.cv ?? "")} p={p} uid={uid} onSaved={(result) => { qc.invalidateQueries({ queryKey: ["student", uid] }); onEvaluated(result); }} />;
 }
 
 type CvRow = { cv: string | null; gpa: number | null; gpa_scale: number | null; course_source: string | null; has_certificate: boolean; volunteer_programs: number; english_level: string | null; education_progress: string | null };
-function CvForm({ p, uid, onSaved }: { p: CvRow; uid: string; onSaved: () => void }) {
+function CvForm({ p, uid, onSaved }: { p: CvRow; uid: string; onSaved: (result: CvResult) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [v, setV] = useState({ gpa: p.gpa?.toString() ?? "", gpa_scale: String(p.gpa_scale ?? 4), course_source: p.course_source ?? "", has_certificate: p.has_certificate, volunteer_programs: String(p.volunteer_programs), english_level: p.english_level ?? "", education_progress: p.education_progress ?? "" });
   const m = useMutation({
     mutationFn: async () => {
       let cv = p.cv;
       if (file) {
+        if (file.type !== "application/pdf") throw new Error("Please choose a PDF file");
         const path = `${uid}/profile-${Date.now()}.pdf`;
         const up = await supabase.storage.from("cvs").upload(path, file, { contentType: "application/pdf" });
         if (up.error) throw up.error;
         cv = path;
       }
       if (!cv) throw new Error("Please upload your CV (PDF)");
-      const { error } = await supabase.from("students").update({
+      const { data, error } = await supabase.from("students").update({
         cv, gpa: v.gpa === "" ? null : Number(v.gpa), gpa_scale: Number(v.gpa_scale),
         course_source: v.course_source || null, has_certificate: v.course_source === "outside" && v.has_certificate,
         volunteer_programs: Math.max(0, Number(v.volunteer_programs) || 0),
         english_level: v.english_level || null, education_progress: v.education_progress || null,
-      }).eq("std_id", uid);
+      }).eq("std_id", uid).select("cv_status, cv_score, cv_reason").single();
       if (error) throw error;
+      if (!data) throw new Error("Could not read the CV result");
+      return data;
     },
-    onSuccess: () => { onSaved(); toast.success("CV submitted"); },
+    onSuccess: onSaved,
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save CV"),
   });
   const submit = (e: FormEvent) => { e.preventDefault(); m.mutate(); };
   return (
     <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 rounded-xl border bg-card p-6 sm:grid-cols-2">
       <h3 className="font-display text-xl sm:col-span-2">My CV</h3>
-      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="cv">CV (PDF) *</Label><Input id="cv" type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />{p.cv && <p className="text-xs text-success">A CV is already uploaded. Choose a file only to replace it.</p>}</div>
-      <div className="space-y-1.5"><Label htmlFor="gpa">GPA *</Label><Input id="gpa" type="number" step="0.01" min="0" value={v.gpa} onChange={(e) => setV({ ...v, gpa: e.target.value })} /></div>
+      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="cv">CV (PDF) *</Label><Input id="cv" type="file" accept="application/pdf" required={!p.cv} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />{p.cv && <p className="text-xs text-success">A CV is already uploaded.</p>}</div>
+      <div className="space-y-1.5"><Label htmlFor="gpa">GPA *</Label><Input id="gpa" type="number" step="0.01" min="0" required value={v.gpa} onChange={(e) => setV({ ...v, gpa: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="scale">GPA scale</Label><select id="scale" className={sel} value={v.gpa_scale} onChange={(e) => setV({ ...v, gpa_scale: e.target.value })}><option value="4">Out of 4.0</option><option value="5">Out of 5.0</option><option value="100">Out of 100</option></select></div>
-      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="course">Related software course *</Label><select id="course" className={sel} value={v.course_source} onChange={(e) => setV({ ...v, course_source: e.target.value })}><option value="">Select…</option><option value="college">Studied in college</option><option value="outside">Studied outside college</option><option value="none">None</option></select></div>
+      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="course">Related software course *</Label><select id="course" className={sel} required value={v.course_source} onChange={(e) => setV({ ...v, course_source: e.target.value })}><option value="">Select…</option><option value="college">Studied in college</option><option value="outside">Studied outside college</option><option value="none">None</option></select></div>
       {v.course_source === "outside" && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={v.has_certificate} onChange={(e) => setV({ ...v, has_certificate: e.target.checked })} />I have a certificate for this course</label>}
       <div className="space-y-1.5"><Label htmlFor="vol">Volunteer programs</Label><Input id="vol" type="number" min="0" value={v.volunteer_programs} onChange={(e) => setV({ ...v, volunteer_programs: e.target.value })} /></div>
-      <div className="space-y-1.5"><Label htmlFor="eng">English level *</Label><select id="eng" className={sel} value={v.english_level} onChange={(e) => setV({ ...v, english_level: e.target.value })}><option value="">Select…</option>{["A1", "A2", "B1", "B2", "C1", "C2"].map((l) => <option key={l}>{l}</option>)}</select></div>
-      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="edu">Education progress *</Label><select id="edu" className={sel} value={v.education_progress} onChange={(e) => setV({ ...v, education_progress: e.target.value })}><option value="">Select…</option><option value="year1">Year 1</option><option value="year2">Year 2</option><option value="year3">Year 3</option><option value="year4">Year 4</option><option value="graduate">Graduate</option></select></div>
+      <div className="space-y-1.5"><Label htmlFor="eng">English level *</Label><select id="eng" className={sel} required value={v.english_level} onChange={(e) => setV({ ...v, english_level: e.target.value })}><option value="">Select…</option>{["A1", "A2", "B1", "B2", "C1", "C2"].map((l) => <option key={l}>{l}</option>)}</select></div>
+      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="edu">Education progress *</Label><select id="edu" className={sel} required value={v.education_progress} onChange={(e) => setV({ ...v, education_progress: e.target.value })}><option value="">Select…</option><option value="year1">Year 1</option><option value="year2">Year 2</option><option value="year3">Year 3</option><option value="year4">Year 4</option><option value="graduate">Graduate</option></select></div>
       <p className="text-xs text-muted-foreground sm:col-span-2">Mandatory: GPA above 2.0 and a related software course. Scored (pass at 80%): English B1+ 30, volunteering 25, education progress 45.</p>
-      <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>{m.isPending ? "Submitting…" : "Submit CV (one time only)"}</Button>
+      <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>{m.isPending ? "Evaluating…" : "Submit CV (one time only)"}</Button>
     </form>
   );
 }
@@ -168,18 +191,31 @@ function StatusBadge({ s }: { s: string }) {
 
 function MyApplications({ uid }: { uid: string }) {
   const qc = useQueryClient();
-  const { data: apps = [] } = useQuery({ queryKey: ["my-apps-full", uid], queryFn: async () => (await supabase.from("applications").select("*, tasks(title, category)").eq("std_id", uid).order("applied_at", { ascending: false })).data ?? [] });
+  const openTask = useServerFn(openTaskForWork);
+  const sendSolution = useServerFn(submitSolution);
+  const { data: apps = [] } = useQuery({ queryKey: ["my-apps-full", uid], queryFn: async () => (await supabase.from("applications").select("*, tasks(title, category, requirements)").eq("std_id", uid).order("applied_at", { ascending: false })).data ?? [] });
   const { data: subs = [] } = useQuery({ queryKey: ["my-subs", uid], queryFn: async () => (await supabase.from("submissions").select("*").eq("std_id", uid)).data ?? [] });
   const { data: evs = [] } = useQuery({ queryKey: ["my-evs", uid], queryFn: async () => (await supabase.from("evaluations").select("*").eq("std_id", uid)).data ?? [] });
-  const [links, setLinks] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, { link: string; summary: string }>>({});
+  const open = useMutation({
+    mutationFn: async (taskId: string) => openTask({ data: { taskId } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["my-apps-full", uid] }); toast.success("Task opened — your start time was recorded"); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not open task"),
+  });
   const submit = useMutation({
     mutationFn: async (taskId: string) => {
-      const link = (links[taskId] ?? "").trim();
-      if (!/^https?:\/\/.+/.test(link)) throw new Error("Enter a valid solution link (https://…)");
-      const { error } = await supabase.from("submissions").insert({ std_id: uid, task_id: taskId, sol_link: link });
-      if (error) throw error;
+      const draft = drafts[taskId] ?? { link: "", summary: "" };
+      if (!/^https?:\/\/.+/.test(draft.link.trim())) throw new Error("Enter a valid solution link (https://…)");
+      if (draft.summary.trim().length < 40) throw new Error("Explain your solution in at least 40 characters so it can be evaluated");
+      return sendSolution({ data: { taskId, solLink: draft.link.trim(), solutionSummary: draft.summary.trim() } });
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["my-subs", uid] }); toast.success("Solution submitted"); },
+    onSuccess: (result) => {
+      qc.invalidateQueries({ queryKey: ["my-subs", uid] });
+      qc.invalidateQueries({ queryKey: ["my-evs", uid] });
+      qc.invalidateQueries({ queryKey: ["my-apps-full", uid] });
+      if (result.warning) toast.warning(result.warning);
+      else if (result.evaluation) result.evaluation.passed ? toast.success(`Task submitted and passed with ${result.evaluation.grade}%`) : toast.error(`Task submitted — automatic score ${result.evaluation.grade}%`);
+    },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not submit"),
   });
   if (apps.length === 0) return <p className="mt-8 text-muted-foreground">You haven't applied to any task yet.</p>;
@@ -188,20 +224,33 @@ function MyApplications({ uid }: { uid: string }) {
       {apps.map((a) => {
         const sub = subs.find((s) => s.task_id === a.task_id);
         const ev = evs.find((e) => e.task_id === a.task_id);
+        const draft = drafts[a.task_id] ?? { link: "", summary: "" };
+        const requirements = a.tasks?.requirements.split("\n").filter(Boolean) ?? [];
         return (
           <article key={a.task_id} className="rounded-xl border bg-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-display text-lg">{a.tasks?.title}</h3><StatusBadge s={a.application_status} /></div>
             <p className="mt-2 text-sm"><span className="font-medium">CV score: {a.match_score ?? 0}%</span> · <span className="text-muted-foreground">{a.screening_reason}</span></p>
-            {a.application_status === "Accepted" && !sub && (
-              <div className="mt-4 flex gap-2"><Input placeholder="https://github.com/…" value={links[a.task_id] ?? ""} onChange={(e) => setLinks({ ...links, [a.task_id]: e.target.value })} /><Button onClick={() => submit.mutate(a.task_id)} disabled={submit.isPending}>Submit solution</Button></div>
+            {a.opened_at && <p className="mt-2 text-xs text-muted-foreground">Opened at: {formatDateTime(a.opened_at)}</p>}
+            {a.application_status === "Accepted" && !sub && !a.opened_at && <Button className="mt-4" onClick={() => open.mutate(a.task_id)} disabled={open.isPending}>Open task</Button>}
+            {a.application_status === "Accepted" && !sub && a.opened_at && (
+              <div className="mt-4 space-y-3 rounded-lg border p-4">
+                <div><p className="text-sm font-medium">Requirements — automatic pass mark: 70%</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{requirements.map((r) => <li key={r}>{r}</li>)}</ul></div>
+                <div className="space-y-1.5"><Label htmlFor={`link-${a.task_id}`}>Solution link</Label><Input id={`link-${a.task_id}`} placeholder="https://github.com/…" value={draft.link} onChange={(e) => setDrafts({ ...drafts, [a.task_id]: { ...draft, link: e.target.value } })} /></div>
+                <div className="space-y-1.5"><Label htmlFor={`summary-${a.task_id}`}>Explain how your solution meets the requirements</Label><Textarea id={`summary-${a.task_id}`} rows={5} maxLength={6000} placeholder="Describe what you built and give concrete evidence for each requirement…" value={draft.summary} onChange={(e) => setDrafts({ ...drafts, [a.task_id]: { ...draft, summary: e.target.value } })} /></div>
+                <Button onClick={() => submit.mutate(a.task_id)} disabled={submit.isPending}>{submit.isPending ? "Submitting and evaluating…" : "Submit solution"}</Button>
+              </div>
             )}
-            {sub && <p className="mt-3 text-sm">Solution: <a className="text-primary underline" href={sub.sol_link} target="_blank" rel="noreferrer">{sub.sol_link}</a></p>}
-            {ev && <div className="mt-3 rounded-lg bg-muted p-3 text-sm"><p className="font-medium">Grade: {ev.grade}/100</p>{ev.comment && <p className="mt-1 text-muted-foreground">{ev.comment}</p>}</div>}
+            {sub && <div className="mt-3 text-sm"><p>Submitted at: <span className="font-medium">{formatDateTime(sub.submitted_at)}</span></p><p className="mt-1">Solution: <a className="text-primary underline" href={sub.sol_link} target="_blank" rel="noreferrer">{sub.sol_link}</a></p>{sub.solution_summary && <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{sub.solution_summary}</p>}</div>}
+            {ev && <EvaluationCard grade={ev.grade} comment={ev.comment} source={ev.evaluation_source} results={readRequirementResults(ev.requirement_results)} />}
           </article>
         );
       })}
     </div>
   );
+}
+
+function EvaluationCard({ grade, comment, source, results }: { grade: number; comment: string | null; source: string; results: ReturnType<typeof readRequirementResults> }) {
+  return <div className="mt-4 rounded-lg bg-muted p-4 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">Grade: {grade}/100 · {grade >= 70 ? "Passed" : "Did not pass"}</p><Badge variant="secondary">{source} evaluation</Badge></div>{comment && <p className="mt-2 whitespace-pre-wrap text-muted-foreground">{comment}</p>}{results.length > 0 && <ul className="mt-3 space-y-2">{results.map((r) => <li key={r.requirement} className="rounded-md bg-card p-2"><span className={r.met ? "font-medium text-success" : "font-medium text-destructive"}>{r.met ? "Met" : "Not met"}: </span>{r.requirement}{r.evidence && <p className="mt-1 text-xs text-muted-foreground">{r.evidence}</p>}</li>)}</ul>}</div>;
 }
 
 function Profile({ uid }: { uid: string }) {
@@ -211,28 +260,39 @@ function Profile({ uid }: { uid: string }) {
   return <ProfileForm key={s.std_id} s={s} onSaved={() => qc.invalidateQueries({ queryKey: ["student", uid] })} />;
 }
 
-function ProfileForm({ s, onSaved }: { s: { std_id: string; std_name: string; std_uni: string | null; date_of_birth: string | null; skill: string[]; phone: string[]; email: string }; onSaved: () => void }) {
+function ProfileForm({ s, onSaved }: { s: { std_id: string; std_name: string; std_uni: string | null; date_of_birth: string | null; skill: string[]; phone: string[]; email: string; avatar_path: string | null }; onSaved: () => void }) {
   const [f, setF] = useState({ std_name: s.std_name, std_uni: s.std_uni ?? "", date_of_birth: s.date_of_birth ?? "", skill: s.skill.join(", "), phone: s.phone.join(", ") });
+  const [photo, setPhoto] = useState<File | null>(null);
   const age = s.date_of_birth ? Math.floor((Date.now() - new Date(s.date_of_birth).getTime()) / 31557600000) : null;
   const m = useMutation({
     mutationFn: async () => {
       if (!f.std_name.trim()) throw new Error("Name is required");
+      let avatarPath = s.avatar_path;
+      if (photo) {
+        if (!photo.type.startsWith("image/")) throw new Error("Choose an image file");
+        if (photo.size > 5 * 1024 * 1024) throw new Error("Profile photo must be 5 MB or smaller");
+        const extension = photo.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        avatarPath = `${s.std_id}/avatar-${Date.now()}.${extension}`;
+        const { error } = await supabase.storage.from("avatars").upload(avatarPath, photo, { contentType: photo.type });
+        if (error) throw error;
+      }
       const split = (x: string) => x.split(",").map((t) => t.trim()).filter(Boolean);
-      const { error } = await supabase.from("students").update({ std_name: f.std_name.trim(), std_uni: f.std_uni.trim() || null, date_of_birth: f.date_of_birth || null, skill: split(f.skill), phone: split(f.phone) }).eq("std_id", s.std_id);
+      const { error } = await supabase.from("students").update({ std_name: f.std_name.trim(), std_uni: f.std_uni.trim() || null, date_of_birth: f.date_of_birth || null, skill: split(f.skill), phone: split(f.phone), avatar_path: avatarPath }).eq("std_id", s.std_id);
       if (error) throw error;
     },
-    onSuccess: () => { onSaved(); toast.success("Profile saved"); },
+    onSuccess: () => { setPhoto(null); onSaved(); toast.success("Profile saved"); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save"),
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} className="mt-6 grid max-w-2xl gap-4 rounded-xl border bg-card p-6 sm:grid-cols-2">
+      <div className="flex items-center gap-4 sm:col-span-2"><StudentAvatar path={s.avatar_path} name={s.std_name} className="size-20" /><div className="space-y-1.5"><Label htmlFor="avatar">Profile photo</Label><Input id="avatar" type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /><p className="text-xs text-muted-foreground">Image up to 5 MB</p></div></div>
       <p className="text-sm text-muted-foreground sm:col-span-2">{s.email}{age !== null && ` · Age ${age}`}</p>
       <div className="space-y-1.5"><Label htmlFor="pn">Name</Label><Input id="pn" value={f.std_name} onChange={(e) => setF({ ...f, std_name: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="pu">University</Label><Input id="pu" value={f.std_uni} onChange={(e) => setF({ ...f, std_uni: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="pd">Date of birth</Label><Input id="pd" type="date" value={f.date_of_birth} onChange={(e) => setF({ ...f, date_of_birth: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="pp">Phones (comma separated)</Label><Input id="pp" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ps">Skills (comma separated)</Label><Input id="ps" value={f.skill} onChange={(e) => setF({ ...f, skill: e.target.value })} /></div>
-      <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>Save profile</Button>
+      <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>{m.isPending ? "Saving…" : "Save profile"}</Button>
     </form>
   );
 }

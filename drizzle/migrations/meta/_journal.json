@@ -43,6 +43,13 @@
       "when": 1797041818984,
       "tag": "0005_cv_submit_once_fix",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797067650262,
+      "tag": "0006_task_auto_evaluation_and_profiles",
+      "breakpoints": true
     }
   ]
 }

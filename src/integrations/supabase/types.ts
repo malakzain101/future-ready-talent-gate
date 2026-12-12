@@ -26,6 +26,7 @@ export type Database = {
           gpa_scale: number | null
           has_certificate: boolean
           match_score: number | null
+          opened_at: string | null
           screening_reason: string | null
           std_id: string
           task_id: string
@@ -43,6 +44,7 @@ export type Database = {
           gpa_scale?: number | null
           has_certificate?: boolean
           match_score?: number | null
+          opened_at?: string | null
           screening_reason?: string | null
           std_id: string
           task_id: string
@@ -59,6 +61,7 @@ export type Database = {
           gpa_scale?: number | null
           has_certificate?: boolean
           match_score?: number | null
+          opened_at?: string | null
           screening_reason?: string | null
           std_id?: string
           task_id?: string
@@ -122,7 +125,9 @@ export type Database = {
         Row: {
           comment: string | null
           evaluated_at: string
+          evaluation_source: string
           grade: number
+          requirement_results: NonNullable<Json>
           std_id: string
           task_id: string
         }
@@ -130,14 +135,18 @@ export type Database = {
         Insert: {
           comment?: string | null
           evaluated_at?: string
+          evaluation_source?: string
           grade: number
+          requirement_results?: NonNullable<Json>
           std_id: string
           task_id: string
         }
         Update: {
           comment?: string | null
           evaluated_at?: string
+          evaluation_source?: string
           grade?: number
+          requirement_results?: NonNullable<Json>
           std_id?: string
           task_id?: string
         }
@@ -154,6 +163,7 @@ export type Database = {
       students: {
         Row: {
           access_status: string
+          avatar_path: string | null
           course_source: string | null
           created_at: string
           cv: string | null
@@ -177,6 +187,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           access_status?: string
+          avatar_path?: string | null
           course_source?: string | null
           created_at?: string
           cv?: string | null
@@ -199,6 +210,7 @@ export type Database = {
         }
         Update: {
           access_status?: string
+          avatar_path?: string | null
           course_source?: string | null
           created_at?: string
           cv?: string | null
@@ -224,6 +236,7 @@ export type Database = {
       submissions: {
         Row: {
           sol_link: string
+          solution_summary: string
           std_id: string
           submitted_at: string
           task_id: string
@@ -231,12 +244,14 @@ export type Database = {
         ComputedFields: never
         Insert: {
           sol_link: string
+          solution_summary?: string
           std_id: string
           submitted_at?: string
           task_id: string
         }
         Update: {
           sol_link?: string
+          solution_summary?: string
           std_id?: string
           submitted_at?: string
           task_id?: string
@@ -256,6 +271,7 @@ export type Database = {
           category: string
           comp_id: string
           created_at: string
+          requirements: string
           task_discrip: string
           task_id: string
           title: string
@@ -265,6 +281,7 @@ export type Database = {
           category: string
           comp_id: string
           created_at?: string
+          requirements?: string
           task_discrip: string
           task_id?: string
           title: string
@@ -273,6 +290,7 @@ export type Database = {
           category?: string
           comp_id?: string
           created_at?: string
+          requirements?: string
           task_discrip?: string
           task_id?: string
           title?: string
