@@ -154,37 +154,61 @@ export type Database = {
       students: {
         Row: {
           access_status: string
+          course_source: string | null
           created_at: string
+          cv: string | null
           date_of_birth: string | null
+          education_progress: string | null
           email: string
+          english_level: string | null
+          gpa: number | null
+          gpa_scale: number | null
+          has_certificate: boolean
           phone: string[]
           skill: string[]
           std_id: string
           std_name: string
           std_uni: string | null
+          volunteer_programs: number
         }
         ComputedFields: never
         Insert: {
           access_status?: string
+          course_source?: string | null
           created_at?: string
+          cv?: string | null
           date_of_birth?: string | null
+          education_progress?: string | null
           email: string
+          english_level?: string | null
+          gpa?: number | null
+          gpa_scale?: number | null
+          has_certificate?: boolean
           phone?: string[]
           skill?: string[]
           std_id: string
           std_name: string
           std_uni?: string | null
+          volunteer_programs?: number
         }
         Update: {
           access_status?: string
+          course_source?: string | null
           created_at?: string
+          cv?: string | null
           date_of_birth?: string | null
+          education_progress?: string | null
           email?: string
+          english_level?: string | null
+          gpa?: number | null
+          gpa_scale?: number | null
+          has_certificate?: boolean
           phone?: string[]
           skill?: string[]
           std_id?: string
           std_name?: string
           std_uni?: string | null
+          volunteer_programs?: number
         }
         Relationships: []
       }

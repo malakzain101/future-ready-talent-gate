@@ -1,3 +1,4 @@
+import { TASK_CATEGORIES } from "@/lib/categories";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
@@ -24,7 +25,7 @@ function StudentPage() {
       <TabsList><TabsTrigger value="tasks">Browse tasks</TabsTrigger><TabsTrigger value="apps">My applications</TabsTrigger><TabsTrigger value="profile">Profile</TabsTrigger></TabsList>
       <TabsContent value="tasks"><BrowseTasks uid={user.id} /></TabsContent>
       <TabsContent value="apps"><MyApplications uid={user.id} /></TabsContent>
-      <TabsContent value="profile"><Profile uid={user.id} /></TabsContent>
+      <TabsContent value="profile"><Profile uid={user.id} /><CvSection uid={user.id} /></TabsContent>
     </Tabs>
   );
 }
@@ -34,7 +35,7 @@ function BrowseTasks({ uid }: { uid: string }) {
   const [applyTo, setApplyTo] = useState<{ task_id: string; title: string } | null>(null);
   const { data: tasks = [] } = useQuery({ queryKey: ["tasks"], queryFn: async () => (await supabase.from("tasks").select("*, companies(comp_name)").order("created_at", { ascending: false })).data ?? [] });
   const { data: mine = [] } = useQuery({ queryKey: ["my-apps", uid], queryFn: async () => (await supabase.from("applications").select("task_id").eq("std_id", uid)).data ?? [] });
-  const cats = [...new Set(tasks.map((t) => t.category))];
+  const cats = [...new Set([...TASK_CATEGORIES, ...tasks.map((t) => t.category)])];
   const shown = cat ? tasks.filter((t) => t.category === cat) : tasks;
   return (
     <section className="mt-6">
@@ -62,20 +63,14 @@ function BrowseTasks({ uid }: { uid: string }) {
 
 function ApplyForm({ uid, taskId, onDone }: { uid: string; taskId: string; onDone: () => void }) {
   const qc = useQueryClient();
-  const [file, setFile] = useState<File | null>(null);
-  const [v, setV] = useState({ gpa: "", gpa_scale: "4", course_source: "", has_certificate: false, volunteer_programs: "0", english_level: "", education_progress: "" });
+  const { data: p } = useQuery({ queryKey: ["student", uid], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", uid).single()).data });
   const m = useMutation({
     mutationFn: async () => {
-      if (!file) throw new Error("Please upload your CV (PDF)");
-      const path = `${uid}/${taskId}-${Date.now()}.pdf`;
-      const up = await supabase.storage.from("cvs").upload(path, file, { contentType: "application/pdf" });
-      if (up.error) throw up.error;
-      const gpa = v.gpa === "" ? null : Number(v.gpa);
+      if (!p?.cv) throw new Error("Upload your CV in your Profile first");
       const { data, error } = await supabase.from("applications").insert({
-        std_id: uid, task_id: taskId, cv: path, gpa, gpa_scale: Number(v.gpa_scale),
-        course_source: v.course_source || null, has_certificate: v.has_certificate,
-        volunteer_programs: Math.max(0, Number(v.volunteer_programs) || 0),
-        english_level: v.english_level || null, education_progress: v.education_progress || null,
+        std_id: uid, task_id: taskId, cv: p.cv, gpa: p.gpa, gpa_scale: p.gpa_scale ?? 4,
+        course_source: p.course_source, has_certificate: p.has_certificate,
+        volunteer_programs: p.volunteer_programs, english_level: p.english_level, education_progress: p.education_progress,
       }).select("application_status, match_score, screening_reason").single();
       if (error) throw error;
       return data;
@@ -88,10 +83,53 @@ function ApplyForm({ uid, taskId, onDone }: { uid: string; taskId: string; onDon
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not apply"),
   });
+  if (!p) return null;
+  if (!p.cv) return <p className="text-sm text-muted-foreground">You haven't uploaded your CV yet. Open the <span className="font-medium">Profile</span> tab, upload your CV and fill in your details, then apply.</p>;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">Your CV and details from your profile will be screened automatically. Update them in the Profile tab if needed.</p>
+      <Button className="w-full" onClick={() => m.mutate()} disabled={m.isPending}>{m.isPending ? "Screening…" : "Submit application"}</Button>
+    </div>
+  );
+}
+
+function CvSection({ uid }: { uid: string }) {
+  const qc = useQueryClient();
+  const { data: p } = useQuery({ queryKey: ["student", uid], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", uid).single()).data });
+  if (!p) return null;
+  return <CvForm key={p.std_id + (p.cv ?? "")} p={p} uid={uid} onSaved={() => qc.invalidateQueries({ queryKey: ["student", uid] })} />;
+}
+
+type CvRow = { cv: string | null; gpa: number | null; gpa_scale: number | null; course_source: string | null; has_certificate: boolean; volunteer_programs: number; english_level: string | null; education_progress: string | null };
+function CvForm({ p, uid, onSaved }: { p: CvRow; uid: string; onSaved: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [v, setV] = useState({ gpa: p.gpa?.toString() ?? "", gpa_scale: String(p.gpa_scale ?? 4), course_source: p.course_source ?? "", has_certificate: p.has_certificate, volunteer_programs: String(p.volunteer_programs), english_level: p.english_level ?? "", education_progress: p.education_progress ?? "" });
+  const m = useMutation({
+    mutationFn: async () => {
+      let cv = p.cv;
+      if (file) {
+        const path = `${uid}/profile-${Date.now()}.pdf`;
+        const up = await supabase.storage.from("cvs").upload(path, file, { contentType: "application/pdf" });
+        if (up.error) throw up.error;
+        cv = path;
+      }
+      if (!cv) throw new Error("Please upload your CV (PDF)");
+      const { error } = await supabase.from("students").update({
+        cv, gpa: v.gpa === "" ? null : Number(v.gpa), gpa_scale: Number(v.gpa_scale),
+        course_source: v.course_source || null, has_certificate: v.course_source === "outside" && v.has_certificate,
+        volunteer_programs: Math.max(0, Number(v.volunteer_programs) || 0),
+        english_level: v.english_level || null, education_progress: v.education_progress || null,
+      }).eq("std_id", uid);
+      if (error) throw error;
+    },
+    onSuccess: () => { onSaved(); toast.success("CV saved — it will be used for every application"); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not save CV"),
+  });
   const submit = (e: FormEvent) => { e.preventDefault(); m.mutate(); };
   return (
-    <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="cv">CV (PDF) *</Label><Input id="cv" type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+    <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 rounded-xl border bg-card p-6 sm:grid-cols-2">
+      <h3 className="font-display text-xl sm:col-span-2">My CV</h3>
+      <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="cv">CV (PDF) *</Label><Input id="cv" type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />{p.cv && <p className="text-xs text-success">A CV is already uploaded. Choose a file only to replace it.</p>}</div>
       <div className="space-y-1.5"><Label htmlFor="gpa">GPA *</Label><Input id="gpa" type="number" step="0.01" min="0" value={v.gpa} onChange={(e) => setV({ ...v, gpa: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="scale">GPA scale</Label><select id="scale" className={sel} value={v.gpa_scale} onChange={(e) => setV({ ...v, gpa_scale: e.target.value })}><option value="4">Out of 4.0</option><option value="5">Out of 5.0</option><option value="100">Out of 100</option></select></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="course">Related software course *</Label><select id="course" className={sel} value={v.course_source} onChange={(e) => setV({ ...v, course_source: e.target.value })}><option value="">Select…</option><option value="college">Studied in college</option><option value="outside">Studied outside college</option><option value="none">None</option></select></div>
@@ -100,7 +138,7 @@ function ApplyForm({ uid, taskId, onDone }: { uid: string; taskId: string; onDon
       <div className="space-y-1.5"><Label htmlFor="eng">English level *</Label><select id="eng" className={sel} value={v.english_level} onChange={(e) => setV({ ...v, english_level: e.target.value })}><option value="">Select…</option>{["A1", "A2", "B1", "B2", "C1", "C2"].map((l) => <option key={l}>{l}</option>)}</select></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="edu">Education progress *</Label><select id="edu" className={sel} value={v.education_progress} onChange={(e) => setV({ ...v, education_progress: e.target.value })}><option value="">Select…</option><option value="year1">Year 1</option><option value="year2">Year 2</option><option value="year3">Year 3</option><option value="year4">Year 4</option><option value="graduate">Graduate</option></select></div>
       <p className="text-xs text-muted-foreground sm:col-span-2">Mandatory: GPA above 2.0 and a related software course. Scored (pass at 80%): English B1+ 30, volunteering 25, education progress 45.</p>
-      <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>{m.isPending ? "Screening…" : "Submit application"}</Button>
+      <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>{m.isPending ? "Saving…" : "Save CV"}</Button>
     </form>
   );
 }

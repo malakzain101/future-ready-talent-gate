@@ -1,3 +1,4 @@
+import { TASK_CATEGORIES } from "@/lib/categories";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -69,7 +70,7 @@ function TasksTab({ compId }: { compId: string }) {
       <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="h-fit space-y-4 rounded-xl border bg-card p-6">
         <h2 className="font-display text-2xl">{d.task_id ? "Edit task" : "Publish a task"}</h2>
         <div className="space-y-1.5"><Label htmlFor="tt">Title</Label><Input id="tt" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} maxLength={150} /></div>
-        <div className="space-y-1.5"><Label htmlFor="tc">Category</Label><Input id="tc" value={d.category} onChange={(e) => setD({ ...d, category: e.target.value })} maxLength={60} /></div>
+        <div className="space-y-1.5"><Label htmlFor="tc">Category</Label><select id="tc" className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm" value={d.category} onChange={(e) => setD({ ...d, category: e.target.value })}><option value="">Select…</option>{TASK_CATEGORIES.map((c) => <option key={c}>{c}</option>)}{d.category && !(TASK_CATEGORIES as readonly string[]).includes(d.category) && <option>{d.category}</option>}</select></div>
         <div className="space-y-1.5"><Label htmlFor="td">Description</Label><Textarea id="td" rows={5} value={d.task_discrip} onChange={(e) => setD({ ...d, task_discrip: e.target.value })} maxLength={3000} /></div>
         <div className="flex gap-2"><Button type="submit" disabled={save.isPending}>{d.task_id ? "Save changes" : "Publish"}</Button>{d.task_id && <Button type="button" variant="outline" onClick={() => setD(empty)}>Cancel</Button>}</div>
       </form>

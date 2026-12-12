@@ -30,6 +30,7 @@ function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [role, setRole] = useState<"student" | "company" | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -42,21 +43,35 @@ function Login() {
       if (err || !data.user) { setError("Invalid credentials"); return; }
       const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", data.user.id);
       const isCompany = roles?.some((r) => r.role === "company");
+      if (isCompany !== (role === "company")) { await supabase.auth.signOut(); setError("Invalid credentials"); return; }
       navigate({ to: isCompany ? "/company" : "/student" });
     } finally { setBusy(false); }
   }
 
   return (
     <AuthShell side={<Intro />}>
-      <h2 className="font-display text-3xl">Welcome back</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Students and the company admin sign in here.</p>
-      <form onSubmit={submit} noValidate className="mt-6 space-y-4">
-        <div className="space-y-1.5"><Label htmlFor="email">Email</Label><Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div>
-        <div className="space-y-1.5"><Label htmlFor="password">Password</Label><PasswordInput id="password" value={password} onChange={setPassword} /></div>
-        {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">{error}</p>}
-        <Button type="submit" className="w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
-      </form>
-      <p className="mt-6 text-sm text-muted-foreground">New student? <Link to="/register" className="font-medium text-primary underline-offset-4 hover:underline">Create a student account</Link></p>
+      {!role ? (
+        <>
+          <h2 className="font-display text-3xl">Welcome</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Who are you signing in as?</p>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            <button type="button" onClick={() => setRole("student")} className="rounded-xl border-2 border-border p-5 text-left transition hover:border-primary"><p className="font-display text-xl">Student</p><p className="mt-1 text-sm text-muted-foreground">Sign in or create an account</p></button>
+            <button type="button" onClick={() => setRole("company")} className="rounded-xl border-2 border-border p-5 text-left transition hover:border-primary"><p className="font-display text-xl">Company</p><p className="mt-1 text-sm text-muted-foreground">Admin sign in only</p></button>
+          </div>
+        </>
+      ) : (
+        <>
+          <button type="button" onClick={() => { setRole(null); setError(""); }} className="text-sm text-muted-foreground hover:text-foreground">← Back</button>
+          <h2 className="mt-2 font-display text-3xl">{role === "student" ? "Student sign in" : "Company sign in"}</h2>
+          <form onSubmit={submit} noValidate className="mt-6 space-y-4">
+            <div className="space-y-1.5"><Label htmlFor="email">Email</Label><Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div>
+            <div className="space-y-1.5"><Label htmlFor="password">Password</Label><PasswordInput id="password" value={password} onChange={setPassword} /></div>
+            {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">{error}</p>}
+            <Button type="submit" className="w-full" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
+          </form>
+          {role === "student" && <p className="mt-6 text-sm text-muted-foreground">New student? <Link to="/register" className="font-medium text-primary underline-offset-4 hover:underline">Create a student account</Link></p>}
+        </>
+      )}
     </AuthShell>
   );
 }
