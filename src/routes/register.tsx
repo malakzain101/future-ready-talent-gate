@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { checkPassword, isStrongPassword } from "@/lib/password";
+import { isValidUsername, normalizeUsername } from "@/lib/username";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/register")({
 });
 
 function Register() {
-  const [f, setF] = useState({ first_name: "", second_name: "", email: "", date_of_birth: "", std_uni: "", phone: "" });
+  const [f, setF] = useState({ first_name: "", second_name: "", username: "", email: "", date_of_birth: "", std_uni: "", phone: "" });
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -35,16 +36,20 @@ function Register() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
-    if (!f.first_name.trim() || !f.second_name.trim() || !f.email.trim() || !password || !confirm) { setError("Please fill in all required fields"); return; }
+    if (!f.first_name.trim() || !f.second_name.trim() || !f.username.trim() || !f.email.trim() || !password || !confirm) { setError("Please fill in all required fields"); return; }
+    if (!isValidUsername(f.username)) { setError("Username must be 3–30 characters using lowercase letters, numbers, and underscores only"); return; }
     if (!isStrongPassword(password)) { setError("Password doesn't meet the requirements"); return; }
     if (password !== confirm) { setError("Passwords do not match"); return; }
     setBusy(true);
     const { error: err } = await supabase.auth.signUp({
       email: f.email.trim(), password,
-      options: { emailRedirectTo: window.location.origin, data: { std_name: `${f.first_name.trim()} ${f.second_name.trim()}`, date_of_birth: f.date_of_birth, std_uni: f.std_uni.trim(), phone: f.phone.trim() } },
+      options: { emailRedirectTo: window.location.origin, data: { std_name: `${f.first_name.trim()} ${f.second_name.trim()}`, username: normalizeUsername(f.username), date_of_birth: f.date_of_birth, std_uni: f.std_uni.trim(), phone: f.phone.trim() } },
     });
     setBusy(false);
-    if (err) { setError(err.message); return; }
+    if (err) {
+      setError(err.message.toLowerCase().includes("database error saving new user") ? "This username is already taken. Please choose another one." : err.message);
+      return;
+    }
     setDone(true);
   }
 
@@ -59,6 +64,7 @@ function Register() {
           <form onSubmit={submit} noValidate className="mt-6 grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5"><Label htmlFor="fn">First name *</Label><Input id="fn" value={f.first_name} onChange={set("first_name")} maxLength={50} /></div>
             <div className="space-y-1.5"><Label htmlFor="sn">Second name *</Label><Input id="sn" value={f.second_name} onChange={set("second_name")} maxLength={50} /></div>
+            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="username">Username *</Label><Input id="username" value={f.username} onChange={set("username")} maxLength={30} autoCapitalize="none" autoComplete="username" placeholder="e.g. omar_dev" /><p className="text-xs text-muted-foreground">3–30 lowercase letters, numbers, or underscores. This is separate from your first and second names.</p></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="email">Email *</Label><Input id="email" type="email" value={f.email} onChange={set("email")} maxLength={255} /></div>
             <div className="space-y-1.5"><Label htmlFor="dob">Date of birth</Label><Input id="dob" type="date" value={f.date_of_birth} onChange={set("date_of_birth")} /></div>
             <div className="space-y-1.5"><Label htmlFor="phone">Phone</Label><Input id="phone" value={f.phone} onChange={set("phone")} maxLength={30} /></div>

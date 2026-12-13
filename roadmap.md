@@ -9,3 +9,5 @@
 - [x] Auth confirmation returns to this website (origin and allowed redirect verified; email click not tested)
 - [ ] CV and task submission confirmation emails (blocked: sender domain setup)
 - [x] Verify student CV/apply/photo/open/submit and company review flows; 8 tests passed
+- [x] Add a unique display username at student sign-up, separate from first and second name
+- [x] Make accepted tasks open directly into the solution-link form and clarify pending applications

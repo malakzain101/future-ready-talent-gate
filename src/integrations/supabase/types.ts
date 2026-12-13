@@ -182,6 +182,7 @@ export type Database = {
           std_id: string
           std_name: string
           std_uni: string | null
+          username: string | null
           volunteer_programs: number
         }
         ComputedFields: never
@@ -206,6 +207,7 @@ export type Database = {
           std_id: string
           std_name: string
           std_uni?: string | null
+          username?: string | null
           volunteer_programs?: number
         }
         Update: {
@@ -229,6 +231,7 @@ export type Database = {
           std_id?: string
           std_name?: string
           std_uni?: string | null
+          username?: string | null
           volunteer_programs?: number
         }
         Relationships: []

@@ -28,7 +28,7 @@ function Layout() {
   const isCompany = roles.some((role) => role.role === "company");
   const { data: student } = useQuery({
     queryKey: ["student-summary", user.id],
-    queryFn: async () => (await supabase.from("students").select("std_name, avatar_path").eq("std_id", user.id).maybeSingle()).data,
+    queryFn: async () => (await supabase.from("students").select("std_name, username, avatar_path").eq("std_id", user.id).maybeSingle()).data,
     enabled: !isCompany,
   });
 
@@ -61,7 +61,7 @@ function Layout() {
       <aside className="flex flex-col border-b bg-card md:min-h-screen md:border-b-0 md:border-r">
         <div className="flex items-center gap-3 px-5 py-5">
           {isCompany ? <span className="flex size-10 items-center justify-center rounded-full bg-secondary"><BriefcaseBusiness className="size-5" /></span> : <Link to="/student" search={{ tab: "profile" }} title="Open profile" className="shrink-0 rounded-full"><StudentAvatar path={student?.avatar_path} name={student?.std_name ?? "Student"} /></Link>}
-          <div className="min-w-0">{isCompany ? <><p className="font-display text-lg leading-tight">Micro-Internship</p><p className="text-xs text-muted-foreground">Company workspace</p></> : <Link to="/student" search={{ tab: "profile" }} title="Open profile" className="block truncate font-display text-lg leading-tight hover:underline">{student?.std_name || "Student"}</Link>}</div>
+          <div className="min-w-0">{isCompany ? <><p className="font-display text-lg leading-tight">Micro-Internship</p><p className="text-xs text-muted-foreground">Company workspace</p></> : <Link to="/student" search={{ tab: "profile" }} title="Open profile" className="block hover:underline"><span className="block truncate font-display text-lg leading-tight">{student?.std_name || "Student"}</span>{student?.username && <span className="block truncate text-xs text-muted-foreground">@{student.username}</span>}</Link>}</div>
         </div>
         <nav className="flex gap-2 px-4 pb-4 md:flex-col md:pt-4" aria-label="Workspace navigation">
           {nav}

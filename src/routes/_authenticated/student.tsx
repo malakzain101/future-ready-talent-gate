@@ -74,6 +74,7 @@ function CvResultPage({ result, onContinue }: { result: CvResult; onContinue: ()
 }
 
 function BrowseTasks({ uid }: { uid: string }) {
+  const navigate = useNavigate();
   const [cat, setCat] = useState("");
   const [applyTo, setApplyTo] = useState<{ task_id: string; title: string; requirements: string } | null>(null);
   const { data: tasks = [] } = useQuery({ queryKey: ["tasks"], queryFn: async () => (await supabase.from("tasks").select("*, companies(comp_name)").order("created_at", { ascending: false })).data ?? [] });
@@ -94,7 +95,7 @@ function BrowseTasks({ uid }: { uid: string }) {
               <p className="mt-1 text-xs text-muted-foreground">{t.companies?.comp_name}</p>
               <p className="mt-3 text-sm">{t.task_discrip}</p>
               {requirements.length > 0 && <div className="mt-4"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Requirements</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{requirements.map((r) => <li key={r}>{r}</li>)}</ul></div>}
-              <Button className="mt-4" size="sm" disabled={applied} onClick={() => setApplyTo(t)}>{applied ? "Applied" : "Apply to Task"}</Button>
+              <Button className="mt-4" size="sm" variant={applied ? "outline" : "default"} onClick={() => applied ? navigate({ to: "/student", search: { tab: "apps" } }) : setApplyTo(t)}>{applied ? "Open application" : "Apply to Task"}</Button>
             </article>
           );
         })}
@@ -199,9 +200,14 @@ function MyApplications({ uid }: { uid: string }) {
   const { data: evs = [] } = useQuery({ queryKey: ["my-evs", uid], queryFn: async () => (await supabase.from("evaluations").select("*").eq("std_id", uid)).data ?? [] });
   const { data: openings = [] } = useQuery({ queryKey: ["my-openings", uid], queryFn: async () => (await supabase.from("task_openings").select("*").eq("std_id", uid)).data ?? [] });
   const [drafts, setDrafts] = useState<Record<string, { link: string; summary: string }>>({});
+  const [justOpened, setJustOpened] = useState<Record<string, string>>({});
   const open = useMutation({
     mutationFn: async (taskId: string) => openTask({ data: { taskId } }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["my-openings", uid] }); toast.success("Task opened — your start time was recorded"); },
+    onSuccess: (result, taskId) => {
+      setJustOpened((current) => ({ ...current, [taskId]: result.openedAt }));
+      qc.invalidateQueries({ queryKey: ["my-openings", uid] });
+      toast.success("Task opened — add your solution link below");
+    },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not open task"),
   });
   const submit = useMutation({
@@ -229,17 +235,19 @@ function MyApplications({ uid }: { uid: string }) {
         const ev = evs.find((e) => e.task_id === a.task_id);
         const draft = drafts[a.task_id] ?? { link: "", summary: "" };
         const requirements = a.tasks?.requirements.split("\n").filter(Boolean) ?? [];
-        const openedAt = openings.find((opening) => opening.task_id === a.task_id)?.opened_at ?? null;
+        const openedAt = justOpened[a.task_id] ?? openings.find((opening) => opening.task_id === a.task_id)?.opened_at ?? null;
         return (
           <article key={a.task_id} className="rounded-xl border bg-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-display text-lg">{a.tasks?.title}</h3><StatusBadge s={a.application_status} /></div>
             <p className="mt-2 text-sm"><span className="font-medium">CV score: {a.match_score ?? 0}%</span> · <span className="text-muted-foreground">{a.screening_reason}</span></p>
             {openedAt && <p className="mt-2 text-xs text-muted-foreground">Opened at: {formatDateTime(openedAt)}</p>}
-            {a.application_status === "Accepted" && !sub && !openedAt && <Button className="mt-4" onClick={() => open.mutate(a.task_id)} disabled={open.isPending}>Open task</Button>}
+            {a.application_status === "Pending" && <p className="mt-3 rounded-lg bg-muted p-3 text-sm text-muted-foreground">Waiting for company acceptance. Once accepted, you can open the task and submit your solution link here.</p>}
+            {a.application_status === "Rejected" && <p className="mt-3 text-sm text-muted-foreground">This application was not accepted, so solution submission is unavailable.</p>}
+            {a.application_status === "Accepted" && !sub && !openedAt && <><Button className="mt-4" onClick={() => open.mutate(a.task_id)} disabled={open.isPending}>{open.isPending && open.variables === a.task_id ? "Opening…" : "Open task and submit solution"}</Button>{open.isError && open.variables === a.task_id && <p role="alert" className="mt-2 text-sm text-destructive">{open.error instanceof Error ? open.error.message : "Could not open task"}</p>}</>}
             {a.application_status === "Accepted" && !sub && openedAt && (
               <div className="mt-4 space-y-3 rounded-lg border p-4">
                 <div><p className="text-sm font-medium">Requirements — automatic pass mark: 70%</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{requirements.map((r) => <li key={r}>{r}</li>)}</ul></div>
-                <div className="space-y-1.5"><Label htmlFor={`link-${a.task_id}`}>Solution link</Label><Input id={`link-${a.task_id}`} placeholder="https://github.com/…" value={draft.link} onChange={(e) => setDrafts({ ...drafts, [a.task_id]: { ...draft, link: e.target.value } })} /></div>
+                <div className="space-y-1.5"><Label htmlFor={`link-${a.task_id}`}>Solution link</Label><Input id={`link-${a.task_id}`} type="url" autoComplete="url" placeholder="https://github.com/…" value={draft.link} onChange={(e) => setDrafts({ ...drafts, [a.task_id]: { ...draft, link: e.target.value } })} /></div>
                 <div className="space-y-1.5"><Label htmlFor={`summary-${a.task_id}`}>Explain how your solution meets the requirements</Label><Textarea id={`summary-${a.task_id}`} rows={5} maxLength={6000} placeholder="Describe what you built and give concrete evidence for each requirement…" value={draft.summary} onChange={(e) => setDrafts({ ...drafts, [a.task_id]: { ...draft, summary: e.target.value } })} /></div>
                 <Button onClick={() => submit.mutate(a.task_id)} disabled={submit.isPending}>{submit.isPending ? "Submitting and evaluating…" : "Submit solution"}</Button>
               </div>
@@ -264,7 +272,7 @@ function Profile({ uid }: { uid: string }) {
   return <ProfileForm key={s.std_id} s={s} onSaved={() => { qc.invalidateQueries({ queryKey: ["student", uid] }); qc.invalidateQueries({ queryKey: ["student-summary", uid] }); }} />;
 }
 
-function ProfileForm({ s, onSaved }: { s: { std_id: string; std_name: string; std_uni: string | null; date_of_birth: string | null; skill: string[]; phone: string[]; email: string; avatar_path: string | null }; onSaved: () => void }) {
+function ProfileForm({ s, onSaved }: { s: { std_id: string; std_name: string; username: string | null; std_uni: string | null; date_of_birth: string | null; skill: string[]; phone: string[]; email: string; avatar_path: string | null }; onSaved: () => void }) {
   const [f, setF] = useState({ std_name: s.std_name, std_uni: s.std_uni ?? "", date_of_birth: s.date_of_birth ?? "", skill: s.skill.join(", "), phone: s.phone.join(", ") });
   const [photo, setPhoto] = useState<File | null>(null);
   const age = s.date_of_birth ? Math.floor((Date.now() - new Date(s.date_of_birth).getTime()) / 31557600000) : null;
@@ -290,7 +298,7 @@ function ProfileForm({ s, onSaved }: { s: { std_id: string; std_name: string; st
   return (
     <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} className="mt-6 grid max-w-2xl gap-4 rounded-xl border bg-card p-6 sm:grid-cols-2">
       <div className="flex items-center gap-4 sm:col-span-2"><StudentAvatar path={s.avatar_path} name={s.std_name} className="size-20" /><div className="space-y-1.5"><Label htmlFor="avatar">Profile photo</Label><Input id="avatar" type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /><p className="text-xs text-muted-foreground">Image up to 5 MB</p></div></div>
-      <p className="text-sm text-muted-foreground sm:col-span-2">{s.email}{age !== null && ` · Age ${age}`}</p>
+      <div className="text-sm text-muted-foreground sm:col-span-2">{s.username && <p className="font-medium text-foreground">@{s.username}</p>}<p className="mt-1">{s.email}{age !== null && ` · Age ${age}`}</p></div>
       <div className="space-y-1.5"><Label htmlFor="pn">Name</Label><Input id="pn" value={f.std_name} onChange={(e) => setF({ ...f, std_name: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="pu">University</Label><Input id="pu" value={f.std_uni} onChange={(e) => setF({ ...f, std_uni: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="pd">Date of birth</Label><Input id="pd" type="date" value={f.date_of_birth} onChange={(e) => setF({ ...f, date_of_birth: e.target.value })} /></div>

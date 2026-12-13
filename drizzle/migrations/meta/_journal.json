@@ -57,6 +57,13 @@
       "when": 1797067955468,
       "tag": "0007_separate_task_opening_times",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797184050094,
+      "tag": "0008_add_student_usernames",
+      "breakpoints": true
     }
   ]
 }

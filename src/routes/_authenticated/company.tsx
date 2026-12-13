@@ -98,7 +98,7 @@ function TasksTab({ compId }: { compId: string }) {
 
 function AppsTab() {
   const qc = useQueryClient();
-  const { data: apps = [] } = useQuery({ queryKey: ["all-apps"], queryFn: async () => (await supabase.from("applications").select("*, tasks(title), students(std_name, email, std_uni, avatar_path)").order("match_score", { ascending: false })).data ?? [] });
+  const { data: apps = [] } = useQuery({ queryKey: ["all-apps"], queryFn: async () => (await supabase.from("applications").select("*, tasks(title), students(std_name, username, email, std_uni, avatar_path)").order("match_score", { ascending: false })).data ?? [] });
   const decide = useMutation({
     mutationFn: async (v: { std_id: string; task_id: string; status: "Accepted" | "Rejected" }) => {
       const { error } = await supabase.from("applications").update({ application_status: v.status }).eq("std_id", v.std_id).eq("task_id", v.task_id);
@@ -116,7 +116,7 @@ function AppsTab() {
   return <div className="mt-6 space-y-3">{apps.map((a) => {
     const passed = a.application_status !== "Screened Out" && a.application_status !== "Incomplete";
     return <article key={a.std_id + a.task_id} className="rounded-xl border bg-card p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-3"><StudentAvatar path={a.students?.avatar_path} name={a.students?.std_name ?? "Student"} /><div><h3 className="font-display text-lg">{a.students?.std_name}</h3><p className="text-xs text-muted-foreground">{a.students?.email} · {a.students?.std_uni} · {a.tasks?.title}</p></div></div><StatusBadge s={a.application_status} /></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-3"><StudentAvatar path={a.students?.avatar_path} name={a.students?.std_name ?? "Student"} /><div><h3 className="font-display text-lg">{a.students?.std_name}</h3><p className="text-xs text-muted-foreground">{a.students?.username ? `@${a.students.username} · ` : ""}{a.students?.email} · {a.students?.std_uni} · {a.tasks?.title}</p></div></div><StatusBadge s={a.application_status} /></div>
       <p className="mt-2 text-sm"><span className="font-medium">CV score {a.match_score ?? 0}%</span> · <span className="text-muted-foreground">{a.screening_reason}</span></p>
       <p className="mt-1 text-xs text-muted-foreground">GPA {a.gpa}/{a.gpa_scale} · Course: {a.course_source}{a.course_source === "outside" && (a.has_certificate ? " (certified)" : " (no certificate)")} · Volunteer programs: {a.volunteer_programs} · English {a.english_level} · {a.education_progress}</p>
       <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => openCv(a.cv)}>View CV</Button>{passed && a.application_status === "Pending" && <><Button size="sm" onClick={() => decide.mutate({ std_id: a.std_id, task_id: a.task_id, status: "Accepted" })}>Accept</Button><Button size="sm" variant="destructive" onClick={() => decide.mutate({ std_id: a.std_id, task_id: a.task_id, status: "Rejected" })}>Reject</Button></>}</div>
@@ -125,14 +125,14 @@ function AppsTab() {
 }
 
 function SubsTab() {
-  const { data: subs = [] } = useQuery({ queryKey: ["all-subs"], queryFn: async () => (await supabase.from("submissions").select("*, applications(tasks(title), students(std_name, avatar_path))").order("submitted_at", { ascending: false })).data ?? [] });
+  const { data: subs = [] } = useQuery({ queryKey: ["all-subs"], queryFn: async () => (await supabase.from("submissions").select("*, applications(tasks(title), students(std_name, username, avatar_path))").order("submitted_at", { ascending: false })).data ?? [] });
   const { data: evs = [] } = useQuery({ queryKey: ["all-evs"], queryFn: async () => (await supabase.from("evaluations").select("*")).data ?? [] });
   const { data: openings = [] } = useQuery({ queryKey: ["all-openings"], queryFn: async () => (await supabase.from("task_openings").select("*")).data ?? [] });
   if (subs.length === 0) return <p className="mt-8 text-muted-foreground">No submissions yet.</p>;
   return <div className="mt-6 space-y-3">{subs.map((s) => <SubCard key={s.std_id + s.task_id} s={s} openedAt={openings.find((o) => o.std_id === s.std_id && o.task_id === s.task_id)?.opened_at ?? null} ev={evs.find((e) => e.std_id === s.std_id && e.task_id === s.task_id)} />)}</div>;
 }
 
-function SubCard({ s, openedAt, ev }: { s: { std_id: string; task_id: string; sol_link: string; solution_summary: string; submitted_at: string; applications: { tasks: { title: string } | null; students: { std_name: string; avatar_path: string | null } | null } | null }; openedAt: string | null; ev: { grade: number; comment: string | null; evaluation_source: string; requirement_results: unknown } | undefined }) {
+function SubCard({ s, openedAt, ev }: { s: { std_id: string; task_id: string; sol_link: string; solution_summary: string; submitted_at: string; applications: { tasks: { title: string } | null; students: { std_name: string; username: string | null; avatar_path: string | null } | null } | null }; openedAt: string | null; ev: { grade: number; comment: string | null; evaluation_source: string; requirement_results: unknown } | undefined }) {
   const qc = useQueryClient();
   const [grade, setGrade] = useState(ev ? String(ev.grade) : "");
   const [comment, setComment] = useState(ev?.comment ?? "");
@@ -148,7 +148,7 @@ function SubCard({ s, openedAt, ev }: { s: { std_id: string; task_id: string; so
     onError: err,
   });
   return <article className="rounded-xl border bg-card p-5">
-    <div className="flex items-center gap-3"><StudentAvatar path={s.applications?.students?.avatar_path} name={s.applications?.students?.std_name ?? "Student"} /><h3 className="font-display text-lg">{s.applications?.students?.std_name} — {s.applications?.tasks?.title}</h3></div>
+    <div className="flex items-center gap-3"><StudentAvatar path={s.applications?.students?.avatar_path} name={s.applications?.students?.std_name ?? "Student"} /><div><h3 className="font-display text-lg">{s.applications?.students?.std_name} — {s.applications?.tasks?.title}</h3>{s.applications?.students?.username && <p className="text-xs text-muted-foreground">@{s.applications.students.username}</p>}</div></div>
     <div className="mt-3 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2"><p>Opened at: {formatDateTime(openedAt)}</p><p>Submitted at: {formatDateTime(s.submitted_at)}</p></div>
     <a href={s.sol_link} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm text-primary underline">{s.sol_link}</a>
     {s.solution_summary && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm">{s.solution_summary}</p>}
