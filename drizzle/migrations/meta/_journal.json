@@ -64,6 +64,20 @@
       "when": 1797184050094,
       "tag": "0008_add_student_usernames",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797206539876,
+      "tag": "0009_add_company_branding",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797206783423,
+      "tag": "0010_grant_company_profile_access",
+      "breakpoints": true
     }
   ]
 }

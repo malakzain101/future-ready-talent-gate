@@ -11,3 +11,6 @@
 - [x] Verify student CV/apply/photo/open/submit and company review flows; 8 tests passed
 - [x] Add a unique display username at student sign-up, separate from first and second name
 - [x] Make accepted tasks open directly into the solution-link form and clarify pending applications
+- [x] Redesign company navigation with Microtask branding, logo, grouped tasks, and Home default
+- [x] Add company Home metrics and quick actions
+- [x] Rebuild company profile with logo upload, description, and warm paper styling

@@ -90,7 +90,9 @@ export type Database = {
           comp_id: string
           comp_name: string
           created_at: string
+          description: string | null
           industry: string | null
+          logo_path: string | null
           min_cv_score: number
           required_skills: string | null
           user_id: string | null
@@ -102,7 +104,9 @@ export type Database = {
           comp_id?: string
           comp_name?: string
           created_at?: string
+          description?: string | null
           industry?: string | null
+          logo_path?: string | null
           min_cv_score?: number
           required_skills?: string | null
           user_id?: string | null
@@ -113,7 +117,9 @@ export type Database = {
           comp_id?: string
           comp_name?: string
           created_at?: string
+          description?: string | null
           industry?: string | null
+          logo_path?: string | null
           min_cv_score?: number
           required_skills?: string | null
           user_id?: string | null
