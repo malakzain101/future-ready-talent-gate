@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { StudentAvatar } from "@/components/StudentAvatar";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/company")({
   validateSearch: (search): { tab?: string } => ({ tab: typeof search["tab"] === "string" ? search["tab"] : "home" }),
@@ -152,18 +153,21 @@ function TasksTab({ compId }: { compId: string }) {
 
 
 function SubsTab() {
-  const { data: subs = [] } = useQuery({ queryKey: ["all-subs"], queryFn: async () => (await supabase.from("submissions").select("*, applications(tasks(title), students(std_name, username, avatar_path))").order("submitted_at", { ascending: false })).data ?? [] });
+  const { data: subs = [] } = useQuery({ queryKey: ["all-subs"], queryFn: async () => (await supabase.from("submissions").select("*, applications(tasks(title, category, task_discrip, requirements, created_at), students(std_name, username, avatar_path, email, std_uni, skill, english_level, education_progress, cv_score))").order("submitted_at", { ascending: false })).data ?? [] });
   const { data: evs = [] } = useQuery({ queryKey: ["all-evs"], queryFn: async () => (await supabase.from("evaluations").select("*")).data ?? [] });
   const { data: openings = [] } = useQuery({ queryKey: ["all-openings"], queryFn: async () => (await supabase.from("task_openings").select("*")).data ?? [] });
   if (subs.length === 0) return <p className="mt-8 text-muted-foreground">No submissions yet.</p>;
   return <div className="mt-6 space-y-3">{subs.map((s) => <SubCard key={s.std_id + s.task_id} s={s} openedAt={openings.find((o) => o.std_id === s.std_id && o.task_id === s.task_id)?.opened_at ?? null} ev={evs.find((e) => e.std_id === s.std_id && e.task_id === s.task_id)} />)}</div>;
 }
 
-function SubCard({ s, openedAt, ev }: { s: { std_id: string; task_id: string; sol_link: string; solution_summary: string; submitted_at: string; applications: { tasks: { title: string } | null; students: { std_name: string; username: string | null; avatar_path: string | null } | null } | null }; openedAt: string | null; ev: { grade: number; comment: string | null; evaluation_source: string; requirement_results: unknown } | undefined }) {
+function SubCard({ s, openedAt, ev }: { s: { std_id: string; task_id: string; sol_link: string; solution_summary: string; submitted_at: string; applications: { tasks: { title: string; category: string; task_discrip: string; requirements: string; created_at: string } | null; students: { std_name: string; username: string | null; avatar_path: string | null; email: string; std_uni: string | null; skill: string[]; english_level: string | null; education_progress: string | null; cv_score: number | null } | null } | null }; openedAt: string | null; ev: { grade: number; comment: string | null; evaluation_source: string; requirement_results: unknown } | undefined }) {
   const qc = useQueryClient();
   const [grade, setGrade] = useState(ev ? String(ev.grade) : "");
   const [comment, setComment] = useState(ev?.comment ?? "");
   const results = readRequirementResults(ev?.requirement_results);
+  const [view, setView] = useState<"student" | "task" | null>(null);
+  const st = s.applications?.students;
+  const task = s.applications?.tasks;
   const m = useMutation({
     mutationFn: async () => {
       const g = Number(grade);
@@ -175,7 +179,13 @@ function SubCard({ s, openedAt, ev }: { s: { std_id: string; task_id: string; so
     onError: err,
   });
   return <article className="rounded-xl border bg-card/95 p-5 shadow-sm backdrop-blur-sm">
-    <div className="flex items-center gap-3"><StudentAvatar path={s.applications?.students?.avatar_path} name={s.applications?.students?.std_name ?? "Student"} /><div><h3 className="font-display text-lg">{s.applications?.students?.std_name} — {s.applications?.tasks?.title}</h3>{s.applications?.students?.username && <p className="text-xs text-muted-foreground">@{s.applications.students.username}</p>}</div></div>
+    <div className="flex items-center gap-3"><button type="button" aria-label={`View ${st?.std_name ?? "student"} profile`} className="shrink-0 rounded-full" onClick={() => setView("student")}><StudentAvatar path={st?.avatar_path} name={st?.std_name ?? "Student"} /></button><div className="min-w-0"><h3 className="font-display text-lg"><button type="button" className="hover:underline" onClick={() => setView("student")}>{st?.std_name}</button> — <button type="button" className="text-primary hover:underline" onClick={() => setView("task")}>{task?.title}</button></h3>{st?.username && <p className="text-xs text-muted-foreground">@{st.username}</p>}</div></div>
+    <Dialog open={view !== null} onOpenChange={(o) => !o && setView(null)}>
+      <DialogContent className="max-w-lg">
+        {view === "student" && st && <><DialogHeader><DialogTitle>{st.std_name}</DialogTitle></DialogHeader><div className="flex items-center gap-3"><StudentAvatar path={st.avatar_path} name={st.std_name} /><div className="text-sm">{st.username && <p>@{st.username}</p>}<p className="text-muted-foreground">{st.email}</p></div></div><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"><dt className="text-muted-foreground">University</dt><dd>{st.std_uni ?? "—"}</dd><dt className="text-muted-foreground">Education</dt><dd>{st.education_progress ?? "—"}</dd><dt className="text-muted-foreground">English</dt><dd>{st.english_level ?? "—"}</dd><dt className="text-muted-foreground">CV score</dt><dd>{st.cv_score ?? 0}%</dd><dt className="text-muted-foreground">Skills</dt><dd>{st.skill.length ? st.skill.join(", ") : "—"}</dd></dl></>}
+        {view === "task" && task && <><DialogHeader><DialogTitle>{task.title}</DialogTitle></DialogHeader><Badge variant="secondary" className="w-fit">{task.category}</Badge><p className="text-xs text-muted-foreground">Published: {formatDateTime(task.created_at)}</p><p className="whitespace-pre-wrap text-sm">{task.task_discrip}</p>{task.requirements.trim() && <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Requirements</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{task.requirements.split("\n").filter(Boolean).map((r) => <li key={r}>{r}</li>)}</ul></div>}</>}
+      </DialogContent>
+    </Dialog>
     <div className="mt-3 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2"><p>Opened at: {formatDateTime(openedAt)}</p><p>Submitted at: {formatDateTime(s.submitted_at)}</p></div>
     <a href={s.sol_link} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm text-primary underline">{s.sol_link}</a>
     {s.solution_summary && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm">{s.solution_summary}</p>}
