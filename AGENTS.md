@@ -36,3 +36,6 @@ use the editor.
 - Task access for students is gated in RLS by `cv_accepted()`; profile CV is screened by the `screen_student_cv` trigger — never trust client status.
 - Automatic solution evaluation runs only in `submitSolution` through Lovable AI; the server computes the 70% pass result from requirement evidence, and clients never write automatic evaluations.
 - Task opening timestamps live in `task_openings`, separate from protected application decisions; students insert their own opening once and companies read it.
+- Age (18+) and GPA (0–4.00) rules live in `src/lib/student-rules.ts`; DB trigger `validate_student_dob` enforces 18+ too.
+- `eligibility_email_sent_at` (on `students`, the profile table) is set only via `claim_eligibility()` RPC, which re-counts passed evaluations server-side.
+- Account deletion runs in `deleteMyAccount` server fn with the admin client (rows, storage, auth user).

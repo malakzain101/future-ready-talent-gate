@@ -2,7 +2,7 @@ import { TASK_CATEGORIES } from "@/lib/categories";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,6 +17,9 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StudentAvatar } from "@/components/StudentAvatar";
 import { KodarLogo } from "@/components/KodarLogo";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { deleteMyAccount } from "@/lib/account.functions";
+import { GRADUATION_TASKS, ageFrom, birthDateError, gpaError, maxBirthDate, passedTaskCount } from "@/lib/student-rules";
 
 export const Route = createFileRoute("/_authenticated/student")({
   validateSearch: (search): { tab?: string } => ({ tab: typeof search["tab"] === "string" ? search["tab"] : "home" }),
@@ -53,10 +56,10 @@ function StudentPage() {
   );
   return (
     <Tabs value={tab ?? "home"} onValueChange={(value) => navigate({ to: "/student", search: { tab: value } })}>
-      <TabsContent value="home"><section className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><KodarLogo className="size-24 shadow-lg rounded-2xl" /><h1 className="font-display text-5xl tracking-[0.3em]">KODAR</h1><p className="max-w-md rounded-lg bg-background/70 px-4 py-2 text-muted-foreground backdrop-blur-sm">Use the Tasks menu to browse tasks or follow your applications.</p></section></TabsContent>
+      <TabsContent value="home"><GraduationProgress uid={user.id} /><section className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><KodarLogo className="size-24 shadow-lg rounded-2xl" /><h1 className="font-display text-5xl tracking-[0.3em]">KODAR</h1><p className="max-w-md rounded-lg bg-background/70 px-4 py-2 text-muted-foreground backdrop-blur-sm">Use the Tasks menu to browse tasks or follow your applications.</p></section></TabsContent>
       <TabsContent value="tasks"><BrowseTasks uid={user.id} /></TabsContent>
       <TabsContent value="apps"><MyApplications uid={user.id} /></TabsContent>
-      <TabsContent value="profile"><Profile uid={user.id} /><div className="mt-4 max-w-2xl rounded-xl border bg-card p-4 text-sm"><StatusBadge s="Accepted" /> <span className="ml-2">Your CV passed with score {me.cv_score}%.</span></div></TabsContent>
+      <TabsContent value="profile"><GraduationProgress uid={user.id} /><Profile uid={user.id} /><div className="mt-4 max-w-2xl rounded-xl border bg-card p-4 text-sm"><StatusBadge s="Accepted" /> <span className="ml-2">Your CV passed with score {me.cv_score}%.</span></div><DeleteAccount /></TabsContent>
     </Tabs>
   );
 }
@@ -146,6 +149,8 @@ function CvForm({ p, uid, onSaved }: { p: CvRow; uid: string; onSaved: (result: 
   const [v, setV] = useState({ gpa: p.gpa?.toString() ?? "", gpa_scale: String(p.gpa_scale ?? 4), course_source: p.course_source ?? "", has_certificate: p.has_certificate, volunteer_programs: String(p.volunteer_programs), english_level: p.english_level ?? "", education_progress: p.education_progress ?? "" });
   const m = useMutation({
     mutationFn: async () => {
+      const gErr = gpaError(v.gpa);
+      if (gErr) throw new Error(gErr);
       let cv = p.cv;
       if (file) {
         if (file.type !== "application/pdf") throw new Error("Please choose a PDF file");
@@ -156,7 +161,7 @@ function CvForm({ p, uid, onSaved }: { p: CvRow; uid: string; onSaved: (result: 
       }
       if (!cv) throw new Error("Please upload your CV (PDF)");
       const { data, error } = await supabase.from("students").update({
-        cv, gpa: v.gpa === "" ? null : Number(v.gpa), gpa_scale: Number(v.gpa_scale),
+        cv, gpa: v.gpa === "" ? null : Number(v.gpa), gpa_scale: 4,
         course_source: v.course_source || null, has_certificate: v.course_source === "outside" && v.has_certificate,
         volunteer_programs: Math.max(0, Number(v.volunteer_programs) || 0),
         english_level: v.english_level || null, education_progress: v.education_progress || null,
@@ -173,8 +178,8 @@ function CvForm({ p, uid, onSaved }: { p: CvRow; uid: string; onSaved: (result: 
     <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 rounded-xl border bg-card p-6 sm:grid-cols-2">
       <h3 className="font-display text-xl sm:col-span-2">My CV</h3>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="cv">CV (PDF) *</Label><Input id="cv" type="file" accept="application/pdf" required={!p.cv} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />{p.cv && <p className="text-xs text-success">A CV is already uploaded.</p>}</div>
-      <div className="space-y-1.5"><Label htmlFor="gpa">GPA *</Label><Input id="gpa" type="number" step="0.01" min="0" required value={v.gpa} onChange={(e) => setV({ ...v, gpa: e.target.value })} /></div>
-      <div className="space-y-1.5"><Label htmlFor="scale">GPA scale</Label><select id="scale" className={sel} value={v.gpa_scale} onChange={(e) => setV({ ...v, gpa_scale: e.target.value })}><option value="4">Out of 4.0</option><option value="5">Out of 5.0</option><option value="100">Out of 100</option></select></div>
+      <div className="space-y-1.5"><Label htmlFor="gpa">GPA *</Label><Input id="gpa" type="number" step="0.01" min="0.00" max="4.00" required value={v.gpa} aria-invalid={v.gpa !== "" && !!gpaError(v.gpa)} onChange={(e) => setV({ ...v, gpa: e.target.value })} />{v.gpa !== "" && gpaError(v.gpa) && <p className="text-xs text-destructive">{gpaError(v.gpa)}</p>}</div>
+      <div className="space-y-1.5"><Label>GPA scale</Label><p className="flex h-9 items-center text-sm text-muted-foreground">Out of 4.00</p></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="course">Related software course *</Label><select id="course" className={sel} required value={v.course_source} onChange={(e) => setV({ ...v, course_source: e.target.value })}><option value="">Select…</option><option value="college">Studied in college</option><option value="outside">Studied outside college</option><option value="none">None</option></select></div>
       {v.course_source === "outside" && <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={v.has_certificate} onChange={(e) => setV({ ...v, has_certificate: e.target.checked })} />I have a certificate for this course</label>}
       <div className="space-y-1.5"><Label htmlFor="vol">Volunteer programs</Label><Input id="vol" type="number" min="0" value={v.volunteer_programs} onChange={(e) => setV({ ...v, volunteer_programs: e.target.value })} /></div>
@@ -275,10 +280,12 @@ function Profile({ uid }: { uid: string }) {
 function ProfileForm({ s, onSaved }: { s: { std_id: string; std_name: string; username: string | null; std_uni: string | null; date_of_birth: string | null; skill: string[]; phone: string[]; email: string; avatar_path: string | null }; onSaved: () => void }) {
   const [f, setF] = useState({ std_name: s.std_name, std_uni: s.std_uni ?? "", date_of_birth: s.date_of_birth ?? "", skill: s.skill.join(", "), phone: s.phone.join(", ") });
   const [photo, setPhoto] = useState<File | null>(null);
-  const age = s.date_of_birth ? Math.floor((Date.now() - new Date(s.date_of_birth).getTime()) / 31557600000) : null;
+  const age = s.date_of_birth ? ageFrom(s.date_of_birth) : null;
   const m = useMutation({
     mutationFn: async () => {
       if (!f.std_name.trim()) throw new Error("Name is required");
+      const dobErr = birthDateError(f.date_of_birth);
+      if (dobErr) throw new Error(dobErr);
       let avatarPath = s.avatar_path;
       if (photo) {
         if (!photo.type.startsWith("image/")) throw new Error("Choose an image file");
@@ -298,13 +305,55 @@ function ProfileForm({ s, onSaved }: { s: { std_id: string; std_name: string; us
   return (
     <form onSubmit={(e) => { e.preventDefault(); m.mutate(); }} className="mt-6 grid max-w-2xl gap-4 rounded-xl border bg-card p-6 sm:grid-cols-2">
       <div className="flex items-center gap-4 sm:col-span-2"><StudentAvatar path={s.avatar_path} name={s.std_name} className="size-20" /><div className="space-y-1.5"><Label htmlFor="avatar">Profile photo</Label><Input id="avatar" type="file" accept="image/*" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /><p className="text-xs text-muted-foreground">Image up to 5 MB</p></div></div>
-      <div className="text-sm text-muted-foreground sm:col-span-2">{s.username && <p className="font-medium text-foreground">@{s.username}</p>}<p className="mt-1">{s.email}{age !== null && ` · Age ${age}`}</p></div>
+      <div className="text-sm text-muted-foreground sm:col-span-2">{s.username && <p className="font-medium text-foreground">@{s.username}</p>}<p className="mt-1 flex flex-wrap items-center gap-2">{s.email}{age !== null && <Badge variant="secondary">Age {age}</Badge>}</p></div>
       <div className="space-y-1.5"><Label htmlFor="pn">Name</Label><Input id="pn" value={f.std_name} onChange={(e) => setF({ ...f, std_name: e.target.value })} /></div>
       <div className="space-y-1.5"><Label htmlFor="pu">University</Label><Input id="pu" value={f.std_uni} onChange={(e) => setF({ ...f, std_uni: e.target.value })} /></div>
-      <div className="space-y-1.5"><Label htmlFor="pd">Date of birth</Label><Input id="pd" type="date" value={f.date_of_birth} onChange={(e) => setF({ ...f, date_of_birth: e.target.value })} /></div>
+      <div className="space-y-1.5"><Label htmlFor="pd">Date of birth</Label><Input id="pd" type="date" max={maxBirthDate()} value={f.date_of_birth} onChange={(e) => setF({ ...f, date_of_birth: e.target.value })} />{birthDateError(f.date_of_birth) && <p className="text-xs text-destructive">{birthDateError(f.date_of_birth)}</p>}</div>
       <div className="space-y-1.5"><Label htmlFor="pp">Phones (comma separated)</Label><Input id="pp" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></div>
       <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ps">Skills (comma separated)</Label><Input id="ps" value={f.skill} onChange={(e) => setF({ ...f, skill: e.target.value })} /></div>
       <Button type="submit" className="sm:col-span-2" disabled={m.isPending}>{m.isPending ? "Saving…" : "Save profile"}</Button>
     </form>
+  );
+}
+
+function GraduationProgress({ uid }: { uid: string }) {
+  const qc = useQueryClient();
+  const { data: evs = [] } = useQuery({ queryKey: ["my-evs", uid], queryFn: async () => (await supabase.from("evaluations").select("*").eq("std_id", uid)).data ?? [] });
+  const { data: me } = useQuery({ queryKey: ["student", uid], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", uid).single()).data });
+  const passed = passedTaskCount(evs);
+  const eligible = passed >= GRADUATION_TASKS;
+  useEffect(() => {
+    if (eligible && me && !me.eligibility_email_sent_at) {
+      void supabase.rpc("claim_eligibility").then(() => qc.invalidateQueries({ queryKey: ["student", uid] }));
+    }
+  }, [eligible, me, qc, uid]);
+  return (
+    <div className="mb-4 max-w-2xl space-y-3">
+      {eligible && <div role="status" className="rounded-xl border border-success bg-success/15 p-5"><h3 className="font-display text-2xl">Congratulations — preliminary acceptance!</h3><p className="mt-1 text-sm">You have passed {GRADUATION_TASKS} tasks and are now eligible for the micro-internship recommendation.</p></div>}
+      <div className="rounded-xl border bg-card p-4"><div className="flex items-center justify-between text-sm font-medium"><span>Passed Tasks: {Math.min(passed, GRADUATION_TASKS)} / {GRADUATION_TASKS}</span><span className="text-muted-foreground">Pass mark 70%</span></div><div className="mt-2 h-2 rounded-full bg-muted"><div className="h-2 rounded-full bg-primary" style={{ width: `${Math.min(100, (passed / GRADUATION_TASKS) * 100)}%` }} /></div></div>
+    </div>
+  );
+}
+
+function DeleteAccount() {
+  const navigate = useNavigate();
+  const del = useServerFn(deleteMyAccount);
+  const m = useMutation({
+    mutationFn: () => del(),
+    onSuccess: async () => { await supabase.auth.signOut(); toast.success("Your account has been permanently deleted"); navigate({ to: "/" }); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not delete account"),
+  });
+  return (
+    <div className="mt-4 max-w-2xl rounded-xl border border-destructive/40 bg-card p-4">
+      <h3 className="font-medium">Delete account</h3>
+      <p className="mt-1 text-sm text-muted-foreground">Permanently remove your profile, CV, applications and submissions.</p>
+      <AlertDialog>
+        <AlertDialogTrigger asChild><Button variant="destructive" className="mt-3" disabled={m.isPending}>{m.isPending ? "Deleting…" : "Delete Account"}</Button></AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Delete your account?</AlertDialogTitle><AlertDialogDescription>This action is permanent and will delete all your profile data, applications, and submissions. It cannot be undone.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => m.mutate()}>Delete permanently</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }

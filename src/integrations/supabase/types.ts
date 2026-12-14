@@ -178,6 +178,7 @@ export type Database = {
           cv_status: string
           date_of_birth: string | null
           education_progress: string | null
+          eligibility_email_sent_at: string | null
           email: string
           english_level: string | null
           gpa: number | null
@@ -203,6 +204,7 @@ export type Database = {
           cv_status?: string
           date_of_birth?: string | null
           education_progress?: string | null
+          eligibility_email_sent_at?: string | null
           email: string
           english_level?: string | null
           gpa?: number | null
@@ -227,6 +229,7 @@ export type Database = {
           cv_status?: string
           date_of_birth?: string | null
           education_progress?: string | null
+          eligibility_email_sent_at?: string | null
           email?: string
           english_level?: string | null
           gpa?: number | null
@@ -365,6 +368,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_eligibility: { Args: Record<PropertyKey, never>; Returns: string }
       cv_accepted: { Args: { _uid: string }; Returns: boolean }
       get_my_company_email: {
         Args: Record<PropertyKey, never>
