@@ -92,6 +92,13 @@
       "when": 1797267111675,
       "tag": "0012_direct_task_access",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797267381290,
+      "tag": "0013_tighten_role_checks_and_company_email",
+      "breakpoints": true
     }
   ]
 }

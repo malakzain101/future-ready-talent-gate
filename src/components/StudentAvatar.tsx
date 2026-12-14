@@ -8,7 +8,7 @@ export function StudentAvatar({ path, name, className = "size-10" }: { path: str
     let active = true;
     setUrl(null);
     if (!path) return () => { active = false; };
-    void supabase.storage.from("avatars").createSignedUrl(path, 3600).then(({ data }) => {
+    void supabase.storage.from("avatars").createSignedUrl(path, 60).then(({ data }) => {
       if (active) setUrl(data?.signedUrl ?? null);
     });
     return () => { active = false; };
