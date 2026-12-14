@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ClipboardCheck, FileCheck2, Home, ListChecks, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, FileCheck2, Home, ListChecks, LogOut, UserRound } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,6 @@ function Layout() {
       <CollapsibleTrigger className={linkCls + " w-full group"}><ListChecks className="size-4" />Tasks<ChevronDown className="ml-auto size-4 transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
       <CollapsibleContent className="ml-6 mt-1 flex flex-col gap-1 border-l pl-2">
         <Link to="/company" search={{ tab: "tasks" }} className={linkCls} activeProps={active}>Manage Tasks</Link>
-        <Link to="/company" search={{ tab: "apps" }} className={linkCls} activeProps={active}><ClipboardCheck className="size-4" />Review Applications</Link>
         <Link to="/company" search={{ tab: "subs" }} className={linkCls} activeProps={active}><FileCheck2 className="size-4" />Submissions</Link>
       </CollapsibleContent>
     </Collapsible>
@@ -64,7 +63,7 @@ function Layout() {
       <CollapsibleTrigger className={linkCls + " w-full group"}><ListChecks className="size-4" />Tasks<ChevronDown className="ml-auto size-4 transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
       <CollapsibleContent className="ml-6 mt-1 flex flex-col gap-1 border-l pl-2">
         <Link to="/student" search={{ tab: "tasks" }} className={linkCls} activeProps={active}>Browse tasks</Link>
-        <Link to="/student" search={{ tab: "apps" }} className={linkCls} activeProps={active}>My applications</Link>
+        <Link to="/student" search={{ tab: "apps" }} className={linkCls} activeProps={active}>My tasks</Link>
       </CollapsibleContent>
     </Collapsible>
     <Link to="/student" search={{ tab: "profile" }} className={linkCls} activeProps={active}><UserRound className="size-4" />Profile</Link>

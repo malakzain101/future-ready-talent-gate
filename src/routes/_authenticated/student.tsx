@@ -14,7 +14,6 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StudentAvatar } from "@/components/StudentAvatar";
 import { KodarLogo } from "@/components/KodarLogo";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -23,7 +22,7 @@ import { GRADUATION_TASKS, ageFrom, birthDateError, gpaError, maxBirthDate, pass
 
 export const Route = createFileRoute("/_authenticated/student")({
   validateSearch: (search): { tab?: string } => ({ tab: typeof search["tab"] === "string" ? search["tab"] : "home" }),
-  head: () => ({ meta: [{ title: "Student dashboard — Micro-Internship" }, { name: "description", content: "Browse tasks, apply and track your applications." }, { property: "og:title", content: "Student dashboard" }, { property: "og:description", content: "Browse tasks and apply." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Student dashboard — Micro-Internship" }, { name: "description", content: "Browse tasks, start them and track your submissions." }, { property: "og:title", content: "Student dashboard" }, { property: "og:description", content: "Browse and start tasks." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: StudentPage,
 });
 
@@ -56,7 +55,7 @@ function StudentPage() {
   );
   return (
     <Tabs value={tab ?? "home"} onValueChange={(value) => navigate({ to: "/student", search: { tab: value } })}>
-      <TabsContent value="home"><GraduationProgress uid={user.id} /><section className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><KodarLogo className="size-24 shadow-lg rounded-2xl" /><h1 className="font-display text-5xl tracking-[0.3em]">KODAR</h1><p className="max-w-md rounded-lg bg-background/70 px-4 py-2 text-muted-foreground backdrop-blur-sm">Use the Tasks menu to browse tasks or follow your applications.</p></section></TabsContent>
+      <TabsContent value="home"><GraduationProgress uid={user.id} /><section className="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center"><KodarLogo className="size-24 shadow-lg rounded-2xl" /><h1 className="font-display text-5xl tracking-[0.3em]">KODAR</h1><p className="max-w-md rounded-lg bg-background/70 px-4 py-2 text-muted-foreground backdrop-blur-sm">Use the Tasks menu to browse tasks or follow your started tasks.</p></section></TabsContent>
       <TabsContent value="tasks"><BrowseTasks uid={user.id} /></TabsContent>
       <TabsContent value="apps"><MyApplications uid={user.id} /></TabsContent>
       <TabsContent value="profile"><GraduationProgress uid={user.id} /><Profile uid={user.id} /><div className="mt-4 max-w-2xl rounded-xl border bg-card p-4 text-sm"><StatusBadge s="Accepted" /> <span className="ml-2">Your CV passed with score {me.cv_score}%.</span></div><DeleteAccount /></TabsContent>
@@ -79,7 +78,19 @@ function CvResultPage({ result, onContinue }: { result: CvResult; onContinue: ()
 function BrowseTasks({ uid }: { uid: string }) {
   const navigate = useNavigate();
   const [cat, setCat] = useState("");
-  const [applyTo, setApplyTo] = useState<{ task_id: string; title: string; requirements: string } | null>(null);
+  const qc = useQueryClient();
+  const openTask = useServerFn(openTaskForWork);
+  const start = useMutation({
+    mutationFn: async (taskId: string) => openTask({ data: { taskId } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["my-apps", uid] });
+      qc.invalidateQueries({ queryKey: ["my-apps-full", uid] });
+      qc.invalidateQueries({ queryKey: ["my-openings", uid] });
+      toast.success("Task started — add your solution below");
+      navigate({ to: "/student", search: { tab: "apps" } });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not start task"),
+  });
   const { data: tasks = [] } = useQuery({ queryKey: ["tasks"], queryFn: async () => (await supabase.from("tasks").select("*, companies(comp_name)").order("created_at", { ascending: false })).data ?? [] });
   const { data: mine = [] } = useQuery({ queryKey: ["my-apps", uid], queryFn: async () => (await supabase.from("applications").select("task_id").eq("std_id", uid)).data ?? [] });
   const cats = [...new Set([...TASK_CATEGORIES, ...tasks.map((t) => t.category)])];
@@ -98,42 +109,13 @@ function BrowseTasks({ uid }: { uid: string }) {
               <p className="mt-1 text-xs text-muted-foreground">{t.companies?.comp_name}</p>
               <p className="mt-3 text-sm">{t.task_discrip}</p>
               {requirements.length > 0 && <div className="mt-4"><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Requirements</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{requirements.map((r) => <li key={r}>{r}</li>)}</ul></div>}
-              <Button className="mt-4" size="sm" variant={applied ? "outline" : "default"} onClick={() => applied ? navigate({ to: "/student", search: { tab: "apps" } }) : setApplyTo(t)}>{applied ? "Open application" : "Apply to Task"}</Button>
+              <Button className="mt-4" size="sm" variant={applied ? "outline" : "default"} disabled={start.isPending} onClick={() => applied ? navigate({ to: "/student", search: { tab: "apps" } }) : start.mutate(t.task_id)}>{applied ? "Open Task" : start.isPending && start.variables === t.task_id ? "Starting…" : "Start Task"}</Button>
             </article>
           );
         })}
       </div>
-      <Dialog open={!!applyTo} onOpenChange={(o) => !o && setApplyTo(null)}>
-        <DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Apply to Task: {applyTo?.title}</DialogTitle></DialogHeader>{applyTo && <ApplyForm uid={uid} taskId={applyTo.task_id} onDone={() => setApplyTo(null)} />}</DialogContent>
-      </Dialog>
     </section>
   );
-}
-
-function ApplyForm({ uid, taskId, onDone }: { uid: string; taskId: string; onDone: () => void }) {
-  const qc = useQueryClient();
-  const { data: p } = useQuery({ queryKey: ["student", uid], queryFn: async () => (await supabase.from("students").select("*").eq("std_id", uid).single()).data });
-  const m = useMutation({
-    mutationFn: async () => {
-      if (!p?.cv || p.cv_status !== "Accepted") throw new Error("Your CV must pass before applying");
-      const { data, error } = await supabase.from("applications").insert({
-        std_id: uid, task_id: taskId, cv: p.cv, gpa: p.gpa, gpa_scale: p.gpa_scale ?? 4,
-        course_source: p.course_source, has_certificate: p.has_certificate,
-        volunteer_programs: p.volunteer_programs, english_level: p.english_level, education_progress: p.education_progress,
-      }).select("application_status").single();
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["my-apps", uid] });
-      qc.invalidateQueries({ queryKey: ["my-apps-full", uid] });
-      toast.success("Application submitted — your CV has already passed");
-      onDone();
-    },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Could not apply"),
-  });
-  if (!p) return null;
-  return <div className="space-y-4"><p className="text-sm text-muted-foreground">Your accepted CV will be attached automatically. The company will review your application before you can submit a solution.</p><Button className="w-full" onClick={() => m.mutate()} disabled={m.isPending}>{m.isPending ? "Applying…" : "Confirm application"}</Button></div>;
 }
 
 function CvSection({ uid, onEvaluated }: { uid: string; onEvaluated: (result: CvResult) => void }) {
@@ -232,7 +214,7 @@ function MyApplications({ uid }: { uid: string }) {
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Could not submit"),
   });
-  if (apps.length === 0) return <p className="mt-8 text-muted-foreground">You haven't applied to any task yet.</p>;
+  if (apps.length === 0) return <p className="mt-8 text-muted-foreground">You haven't started any task yet. Pick one from Tasks.</p>;
   return (
     <div className="mt-6 space-y-4">
       {apps.map((a) => {
@@ -243,13 +225,10 @@ function MyApplications({ uid }: { uid: string }) {
         const openedAt = justOpened[a.task_id] ?? openings.find((opening) => opening.task_id === a.task_id)?.opened_at ?? null;
         return (
           <article key={a.task_id} className="rounded-xl border bg-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-display text-lg">{a.tasks?.title}</h3><StatusBadge s={a.application_status} /></div>
-            <p className="mt-2 text-sm"><span className="font-medium">CV score: {a.match_score ?? 0}%</span> · <span className="text-muted-foreground">{a.screening_reason}</span></p>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-display text-lg">{a.tasks?.title}</h3><Badge variant="secondary">{sub ? "Submitted" : "In progress"}</Badge></div>
             {openedAt && <p className="mt-2 text-xs text-muted-foreground">Opened at: {formatDateTime(openedAt)}</p>}
-            {a.application_status === "Pending" && <p className="mt-3 rounded-lg bg-muted p-3 text-sm text-muted-foreground">Waiting for company acceptance. Once accepted, you can open the task and submit your solution link here.</p>}
-            {a.application_status === "Rejected" && <p className="mt-3 text-sm text-muted-foreground">This application was not accepted, so solution submission is unavailable.</p>}
-            {a.application_status === "Accepted" && !sub && !openedAt && <><Button className="mt-4" onClick={() => open.mutate(a.task_id)} disabled={open.isPending}>{open.isPending && open.variables === a.task_id ? "Opening…" : "Open task and submit solution"}</Button>{open.isError && open.variables === a.task_id && <p role="alert" className="mt-2 text-sm text-destructive">{open.error instanceof Error ? open.error.message : "Could not open task"}</p>}</>}
-            {a.application_status === "Accepted" && !sub && openedAt && (
+            {!sub && !openedAt && <><Button className="mt-4" onClick={() => open.mutate(a.task_id)} disabled={open.isPending}>{open.isPending && open.variables === a.task_id ? "Opening…" : "Open task and submit solution"}</Button>{open.isError && open.variables === a.task_id && <p role="alert" className="mt-2 text-sm text-destructive">{open.error instanceof Error ? open.error.message : "Could not open task"}</p>}</>}
+            {!sub && openedAt && (
               <div className="mt-4 space-y-3 rounded-lg border p-4">
                 <div><p className="text-sm font-medium">Requirements — automatic pass mark: 70%</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{requirements.map((r) => <li key={r}>{r}</li>)}</ul></div>
                 <div className="space-y-1.5"><Label htmlFor={`link-${a.task_id}`}>Solution link</Label><Input id={`link-${a.task_id}`} type="url" autoComplete="url" placeholder="https://github.com/…" value={draft.link} onChange={(e) => setDrafts({ ...drafts, [a.task_id]: { ...draft, link: e.target.value } })} /></div>

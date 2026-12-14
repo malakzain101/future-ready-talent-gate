@@ -12,7 +12,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
-import { StatusBadge } from "@/components/StatusBadge";
 import { StudentAvatar } from "@/components/StudentAvatar";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
@@ -22,7 +21,7 @@ export const Route = createFileRoute("/_authenticated/company")({
     const { data } = await supabase.from("user_roles").select("role").eq("user_id", context.user.id);
     if (!data?.some((r) => r.role === "company")) throw redirect({ to: "/student" });
   },
-  head: () => ({ meta: [{ title: "Company workspace — Microtask" }, { name: "description", content: "Publish tasks, review applications and evaluate submissions." }, { property: "og:title", content: "Microtask company workspace" }, { property: "og:description", content: "Manage tasks, applicants and submitted solutions." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Company workspace — Microtask" }, { name: "description", content: "Publish tasks, and evaluate submissions." }, { property: "og:title", content: "Microtask company workspace" }, { property: "og:description", content: "Manage tasks and submitted solutions." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: CompanyPage,
 });
 
@@ -45,7 +44,6 @@ function CompanyPage() {
     <Tabs value={tab ?? "home"} onValueChange={(value) => navigate({ to: "/company", search: { tab: value } })}>
       <TabsContent value="home"><CompanyHome company={company} /></TabsContent>
       <TabsContent value="tasks"><TasksTab compId={company.comp_id} /></TabsContent>
-      <TabsContent value="apps"><AppsTab /></TabsContent>
       <TabsContent value="subs"><SubsTab /></TabsContent>
       <TabsContent value="profile"><CompanyProfile key={company.comp_id} c={company} uid={user.id} /></TabsContent>
     </Tabs>
@@ -59,7 +57,7 @@ function CompanyHome({ company }: { company: Company }) {
     queryFn: async () => {
       const [tasks, pending, submissions] = await Promise.all([
         supabase.from("tasks").select("task_id", { count: "exact", head: true }).eq("comp_id", company.comp_id),
-        supabase.from("applications").select("task_id", { count: "exact", head: true }).eq("application_status", "Pending"),
+        supabase.from("applications").select("task_id", { count: "exact", head: true }),
         supabase.from("submissions").select("task_id", { count: "exact", head: true }),
       ]);
       const error = tasks.error ?? pending.error ?? submissions.error;
@@ -76,18 +74,18 @@ function CompanyHome({ company }: { company: Company }) {
           <div className="min-w-0">
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Microtask · Company workspace</p>
             <h1 className="mt-2 font-display text-3xl sm:text-4xl">Welcome back, {company.comp_name}</h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Publish meaningful tasks, review student applications, and follow every submitted solution from one warm, simple workspace.</p>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Publish meaningful tasks, and follow every submitted solution from one warm, simple workspace.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-3 border-t bg-muted/70 px-6 py-4 sm:px-8">
           <Button onClick={() => navigate({ to: "/company", search: { tab: "tasks" } })}><FilePlus2 className="size-4" />Publish New Task</Button>
-          <Button variant="outline" onClick={() => navigate({ to: "/company", search: { tab: "apps" } })}>Review Applications<ArrowRight className="size-4" /></Button>
+          <Button variant="outline" onClick={() => navigate({ to: "/company", search: { tab: "subs" } })}>Review Submissions<ArrowRight className="size-4" /></Button>
         </div>
       </section>
 
       <section aria-label="Company summary" className="grid gap-4 sm:grid-cols-3">
         <MetricCard icon={<ListChecks className="size-5" />} label="Active Tasks" value={metrics.tasks} detail="Published opportunities" />
-        <MetricCard icon={<Clock3 className="size-5" />} label="Pending Applications" value={metrics.pending} detail="Waiting for your review" />
+        <MetricCard icon={<Clock3 className="size-5" />} label="Started Tasks" value={metrics.pending} detail="Students working on tasks" />
         <MetricCard icon={<FileCheck2 className="size-5" />} label="Submitted Solutions" value={metrics.submissions} detail="Ready to evaluate" />
       </section>
     </div>
@@ -152,33 +150,6 @@ function TasksTab({ compId }: { compId: string }) {
   );
 }
 
-function AppsTab() {
-  const qc = useQueryClient();
-  const { data: apps = [] } = useQuery({ queryKey: ["all-apps"], queryFn: async () => (await supabase.from("applications").select("*, tasks(title), students(std_name, username, email, std_uni, avatar_path)").order("match_score", { ascending: false })).data ?? [] });
-  const decide = useMutation({
-    mutationFn: async (v: { std_id: string; task_id: string; status: "Accepted" | "Rejected" }) => {
-      const { error } = await supabase.from("applications").update({ application_status: v.status }).eq("std_id", v.std_id).eq("task_id", v.task_id);
-      if (error) throw error;
-    },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["all-apps"] }); qc.invalidateQueries({ queryKey: ["company-metrics"] }); toast.success("Application updated"); },
-    onError: err,
-  });
-  async function openCv(path: string | null) {
-    if (!path) return;
-    const { data } = await supabase.storage.from("cvs").createSignedUrl(path, 300);
-    if (data) window.open(data.signedUrl, "_blank", "noopener");
-  }
-  if (apps.length === 0) return <p className="mt-8 text-muted-foreground">No applications yet.</p>;
-  return <div className="mt-6 space-y-3">{apps.map((a) => {
-    const passed = a.application_status !== "Screened Out" && a.application_status !== "Incomplete";
-    return <article key={a.std_id + a.task_id} className="rounded-xl border bg-card/95 p-5 shadow-sm backdrop-blur-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-3"><StudentAvatar path={a.students?.avatar_path} name={a.students?.std_name ?? "Student"} /><div><h3 className="font-display text-lg">{a.students?.std_name}</h3><p className="text-xs text-muted-foreground">{a.students?.username ? `@${a.students.username} · ` : ""}{a.students?.email} · {a.students?.std_uni} · {a.tasks?.title}</p></div></div><StatusBadge s={a.application_status} /></div>
-      <p className="mt-2 text-sm"><span className="font-medium">CV score {a.match_score ?? 0}%</span> · <span className="text-muted-foreground">{a.screening_reason}</span></p>
-      <p className="mt-1 text-xs text-muted-foreground">GPA {a.gpa}/{a.gpa_scale} · Course: {a.course_source}{a.course_source === "outside" && (a.has_certificate ? " (certified)" : " (no certificate)")} · Volunteer programs: {a.volunteer_programs} · English {a.english_level} · {a.education_progress}</p>
-      <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => openCv(a.cv)}>View CV</Button>{passed && a.application_status === "Pending" && <><Button size="sm" onClick={() => decide.mutate({ std_id: a.std_id, task_id: a.task_id, status: "Accepted" })}>Accept</Button><Button size="sm" variant="destructive" onClick={() => decide.mutate({ std_id: a.std_id, task_id: a.task_id, status: "Rejected" })}>Reject</Button></>}</div>
-    </article>;
-  })}</div>;
-}
 
 function SubsTab() {
   const { data: subs = [] } = useQuery({ queryKey: ["all-subs"], queryFn: async () => (await supabase.from("submissions").select("*, applications(tasks(title), students(std_name, username, avatar_path))").order("submitted_at", { ascending: false })).data ?? [] });

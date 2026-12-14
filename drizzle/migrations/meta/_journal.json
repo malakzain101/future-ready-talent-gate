@@ -85,6 +85,13 @@
       "when": 1797266621053,
       "tag": "0011_student_age_eligibility",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797267111675,
+      "tag": "0012_direct_task_access",
+      "breakpoints": true
     }
   ]
 }

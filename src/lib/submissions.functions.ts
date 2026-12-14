@@ -10,13 +10,18 @@ export const openTaskForWork = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data) => taskIdSchema.parse(data))
   .handler(async ({ data, context }) => {
-    const { data: application, error } = await context.supabase
+    const { data: accepted } = await context.supabase.rpc("cv_accepted", { _uid: context.userId });
+    if (!accepted) throw new Error("Your CV must pass before starting tasks");
+    const { data: application } = await context.supabase
       .from("applications")
-      .select("application_status")
+      .select("task_id")
       .eq("std_id", context.userId)
       .eq("task_id", data.taskId)
-      .single();
-    if (error || !application || application.application_status !== "Accepted") throw new Error("This task is not available for submission");
+      .maybeSingle();
+    if (!application) {
+      const { error: startError } = await context.supabase.from("applications").insert({ std_id: context.userId, task_id: data.taskId });
+      if (startError && startError.code !== "23505") throw new Error("Could not start this task");
+    }
     const { data: existing } = await context.supabase
       .from("task_openings")
       .select("opened_at")
@@ -59,7 +64,7 @@ export const submitSolution = createServerFn({ method: "POST" })
       .eq("std_id", context.userId)
       .eq("task_id", data.taskId)
       .single();
-    if (error || !application || application.application_status !== "Accepted") throw new Error("Your application must be accepted before submitting");
+    if (error || !application) throw new Error("Start the task before submitting");
 
     const task = application.tasks;
     const requirements = parseRequirements(task?.requirements ?? "");
