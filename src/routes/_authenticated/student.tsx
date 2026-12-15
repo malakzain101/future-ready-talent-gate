@@ -42,6 +42,7 @@ function StudentPage() {
       <h2 className="font-display text-2xl">Your CV has been rejected</h2>
       <p className="mt-3 text-sm"><StatusBadge s={me.cv_status} /> <span className="ml-2 font-medium">Score: {me.cv_score ?? 0}%</span> · <span className="text-muted-foreground">{me.cv_reason}</span></p>
       <p className="mt-3 text-sm text-muted-foreground">The CV can be submitted only once, so you don't have access to the tasks.</p>
+      {tab === "profile" && <div className="mt-6"><Profile uid={user.id} /><DeleteAccount /></div>}
     </div>
   );
   if (me.cv_status !== "Accepted") return (
