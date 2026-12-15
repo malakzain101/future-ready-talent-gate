@@ -14,3 +14,6 @@
 - [x] Redesign company navigation with Microtask branding, logo, grouped tasks, and Home default
 - [x] Add company Home metrics and quick actions
 - [x] Rebuild company profile with logo upload, description, and warm paper styling
+
+- [x] Verify student usernames are protected by a case-insensitive unique database index
+- [ ] Send a one-time English first-interview eligibility email after 10 passed tasks (blocked: sender domain setup; clarify whether exactly 70% counts)
