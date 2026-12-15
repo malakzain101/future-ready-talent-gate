@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageFrom, birthDateError, gpaError, passedTaskCount } from "@/lib/student-rules";
+import { ageFrom, birthDateError, gpaError, passedTaskCount, isRecommended } from "@/lib/student-rules";
 
 const today = new Date(2026, 11, 14);
 describe("student rules", () => {
@@ -11,4 +11,10 @@ describe("student rules", () => {
   it("rejects negative GPA", () => expect(gpaError("-0.5")).not.toBeNull());
   it("accepts GPA 4.00", () => expect(gpaError("4.00")).toBeNull());
   it("counts only grades of 70 or more", () => expect(passedTaskCount([{ task_id: "a", grade: 70 }, { task_id: "b", grade: 69 }])).toBe(1));
+  it("does not recommend a student with only nine passed tasks", () => expect(isRecommended(9)).toBe(false));
+  it("recommends a student from ten passed tasks onward", () => {
+    expect(isRecommended(10)).toBe(true);
+    expect(isRecommended(11)).toBe(true);
+  });
+  it("counts a passed task only once", () => expect(passedTaskCount([{ task_id: "a", grade: 70 }, { task_id: "a", grade: 90 }])).toBe(1));
 });

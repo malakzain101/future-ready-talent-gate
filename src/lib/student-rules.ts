@@ -3,6 +3,10 @@ export const GPA_MAX = 4;
 export const MIN_AGE = 18;
 export const GRADUATION_TASKS = 10;
 
+export function isRecommended(passedTasks: number): boolean {
+  return passedTasks >= GRADUATION_TASKS;
+}
+
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 export function maxBirthDate(today = new Date()): string {

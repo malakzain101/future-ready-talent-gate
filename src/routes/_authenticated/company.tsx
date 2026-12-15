@@ -1,5 +1,8 @@
+import { CvViewer } from "@/components/CvViewer";
+import { CompanyTaskDetails, type CompanyTask } from "@/components/CompanyTaskDetails";
+import { isRecommended } from "@/lib/student-rules";
 import { TASK_CATEGORIES } from "@/lib/categories";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ArrowRight, Clock3, FileCheck2, FilePlus2, ListChecks } from "lucide-react";
@@ -17,7 +20,7 @@ import { CompanyLogo } from "@/components/CompanyLogo";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export const Route = createFileRoute("/_authenticated/company")({
-  validateSearch: (search): { tab?: string } => ({ tab: typeof search["tab"] === "string" ? search["tab"] : "home" }),
+  validateSearch: (search): { tab?: string; page?: number } => ({ tab: typeof search["tab"] === "string" ? search["tab"] : "home", page: Number(search["page"]) || 1 }),
   beforeLoad: async ({ context }) => {
     const { data } = await supabase.from("user_roles").select("role").eq("user_id", context.user.id);
     if (!data?.some((r) => r.role === "company")) throw redirect({ to: "/student" });
@@ -46,6 +49,7 @@ function CompanyPage() {
       <TabsContent value="home"><CompanyHome company={company} /></TabsContent>
       <TabsContent value="tasks"><TasksTab compId={company.comp_id} /></TabsContent>
       <TabsContent value="subs"><SubsTab /></TabsContent>
+      <TabsContent value="started"><StartedTasksTab /></TabsContent>
       <TabsContent value="profile"><CompanyProfile key={company.comp_id} c={company} uid={user.id} /></TabsContent>
     </Tabs>
   );
@@ -58,7 +62,7 @@ function CompanyHome({ company }: { company: Company }) {
     queryFn: async () => {
       const [tasks, pending, submissions] = await Promise.all([
         supabase.from("tasks").select("task_id", { count: "exact", head: true }).eq("comp_id", company.comp_id),
-        supabase.from("applications").select("task_id", { count: "exact", head: true }),
+        supabase.from("task_openings").select("task_id", { count: "exact", head: true }),
         supabase.from("submissions").select("task_id", { count: "exact", head: true }),
       ]);
       const error = tasks.error ?? pending.error ?? submissions.error;
@@ -85,21 +89,21 @@ function CompanyHome({ company }: { company: Company }) {
       </section>
 
       <section aria-label="Company summary" className="grid gap-4 sm:grid-cols-3">
-        <MetricCard icon={<ListChecks className="size-5" />} label="Active Tasks" value={metrics.tasks} detail="Published opportunities" />
-        <MetricCard icon={<Clock3 className="size-5" />} label="Started Tasks" value={metrics.pending} detail="Students working on tasks" />
-        <MetricCard icon={<FileCheck2 className="size-5" />} label="Submitted Solutions" value={metrics.submissions} detail="Ready to evaluate" />
+        <MetricCard icon={<ListChecks className="size-5" />} label="Active Tasks" value={metrics.tasks} detail="Published opportunities" tab="tasks" />
+        <MetricCard icon={<Clock3 className="size-5" />} label="Started Tasks" value={metrics.pending} detail="Students working on tasks" tab="started" />
+        <MetricCard icon={<FileCheck2 className="size-5" />} label="Submitted Solutions" value={metrics.submissions} detail="Ready to evaluate" tab="subs" />
       </section>
     </div>
   );
 }
 
-function MetricCard({ icon, label, value, detail }: { icon: ReactNode; label: string; value: number; detail: string }) {
+function MetricCard({ icon, label, value, detail, tab }: { icon: ReactNode; label: string; value: number; detail: string; tab: string }) {
   return (
-    <article className="rounded-xl border bg-card/95 p-5 shadow-sm backdrop-blur-sm">
+    <Link to="/company" search={{ tab }} aria-label={label} className="block rounded-xl border bg-card/95 p-5 text-left shadow-sm backdrop-blur-sm transition-colors hover:bg-secondary/30 focus-visible:ring-2 focus-visible:ring-ring">
       <div className="flex items-center justify-between gap-3"><p className="text-sm font-medium text-muted-foreground">{label}</p><span className="flex size-10 items-center justify-center rounded-full bg-secondary text-secondary-foreground">{icon}</span></div>
       <p className="mt-3 font-display text-4xl">{value}</p>
       <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
-    </article>
+    </Link>
   );
 }
 
@@ -141,6 +145,7 @@ function TasksTab({ compId }: { compId: string }) {
         {tasks.map((t) => (
           <article key={t.task_id} className="rounded-xl border bg-card/95 p-5 shadow-sm backdrop-blur-sm">
             <div className="flex items-start justify-between gap-3"><h3 className="font-display text-lg">{t.title}</h3><Badge variant="secondary">{t.category}</Badge></div>
+            <p className="mt-2 text-xs text-muted-foreground">Published: {formatDateTime(t.created_at)}</p>
             <p className="mt-2 text-sm text-muted-foreground">{t.task_discrip}</p>
             <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">{t.requirements.split("\n").filter(Boolean).map((r) => <li key={r}>{r}</li>)}</ul>
             <div className="mt-3 flex gap-2"><Button size="sm" variant="outline" onClick={() => setD(t)}>Edit</Button><Button size="sm" variant="destructive" onClick={() => confirm("Delete this task?") && del.mutate(t.task_id)}>Delete</Button></div>
@@ -152,47 +157,102 @@ function TasksTab({ compId }: { compId: string }) {
 }
 
 
-function SubsTab() {
-  const { data: subs = [] } = useQuery({ queryKey: ["all-subs", "details-v2"], queryFn: async () => (await supabase.from("submissions").select("*, applications(tasks(title, category, task_discrip, requirements, created_at), students(std_name, username, avatar_path, email, phone, cv, std_uni, skill, english_level, education_progress, cv_score))").order("submitted_at", { ascending: false })).data ?? [] });
-  const { data: evs = [] } = useQuery({ queryKey: ["all-evs"], queryFn: async () => (await supabase.from("evaluations").select("*")).data ?? [] });
-  const { data: openings = [] } = useQuery({ queryKey: ["all-openings"], queryFn: async () => (await supabase.from("task_openings").select("*")).data ?? [] });
-  if (subs.length === 0) return <p className="mt-8 text-muted-foreground">No submissions yet.</p>;
-  return <div className="mt-6 space-y-3">{subs.map((s) => <SubCard key={s.std_id + s.task_id} s={s} openedAt={openings.find((o) => o.std_id === s.std_id && o.task_id === s.task_id)?.opened_at ?? null} ev={evs.find((e) => e.std_id === s.std_id && e.task_id === s.task_id)} />)}</div>;
+function StartedTasksTab() {
+  const { page: rawPage } = Route.useSearch();
+  const page = Math.max(1, Math.floor(rawPage ?? 1));
+  const [selected, setSelected] = useState<CompanyTask | null>(null);
+  const { data: rows = [], isPending, error } = useQuery({ queryKey: ["started-tasks", page], queryFn: async () => {
+    const { data, error } = await supabase.from("task_openings").select("*, applications(students(std_name, username), tasks(task_id, title, category, task_discrip, requirements, created_at))").order("opened_at", { ascending: false }).order("std_id").order("task_id").range((page - 1) * 50, page * 50 - 1);
+    if (error) throw error;
+    return data ?? [];
+  } });
+  return <div className="mt-6 space-y-3">
+    <h2 className="font-display text-2xl">Started Tasks</h2>
+    {isPending && <p role="status">Loading started tasks…</p>}
+    {error && <p role="alert">Could not load started tasks. Please try again.</p>}
+    {!isPending && !error && rows.length === 0 && <p>No started tasks yet.</p>}
+    {rows.map((row) => <article key={row.std_id + row.task_id} className="rounded-xl border bg-card/95 p-5 shadow-sm">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3"><div className="min-w-0"><h3 className="font-display text-lg">{row.applications?.students?.std_name ?? "Student"} — {row.applications?.tasks?.title ?? "Task"}</h3>{row.applications?.students?.username && <p className="text-xs text-muted-foreground">@{row.applications.students.username}</p>}</div><Badge variant="secondary">Started</Badge></div>
+      <p className="mt-3 text-sm text-muted-foreground">Opened at: {formatDateTime(row.opened_at)}</p>
+      {row.applications?.tasks && <Button className="mt-3" variant="outline" onClick={() => setSelected(row.applications!.tasks)}>Open Task</Button>}
+    </article>)}
+    <ListPagination tab="started" page={page} hasNext={rows.length === 50} />
+    <Dialog open={selected !== null} onOpenChange={(o) => !o && setSelected(null)}><DialogContent className="max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>{selected?.title}</DialogTitle></DialogHeader>{selected && <CompanyTaskDetails key={selected.task_id} task={selected} onClose={() => setSelected(null)} />}</DialogContent></Dialog>
+  </div>;
 }
 
-function SubCard({ s, openedAt, ev }: { s: { std_id: string; task_id: string; sol_link: string; solution_summary: string; submitted_at: string; applications: { tasks: { title: string; category: string; task_discrip: string; requirements: string; created_at: string } | null; students: { std_name: string; username: string | null; avatar_path: string | null; email: string; phone: string[] | null; cv: string | null; std_uni: string | null; skill: string[]; english_level: string | null; education_progress: string | null; cv_score: number | null } | null } | null }; openedAt: string | null; ev: { grade: number; comment: string | null; evaluation_source: string; requirement_results: unknown } | undefined }) {
+function ListPagination({ tab, page, hasNext }: { tab: string; page: number; hasNext: boolean }) {
+  return <div className="flex items-center gap-3 pt-3">
+    {page > 1 && <Button variant="outline" asChild><Link to="/company" search={{ tab, page: page - 1 }}>Previous</Link></Button>}
+    {(page > 1 || hasNext) && <span className="text-sm">Page {page}</span>}
+    {hasNext && <Button variant="outline" asChild><Link to="/company" search={{ tab, page: page + 1 }}>Next</Link></Button>}
+  </div>;
+}
+
+function SubsTab() {
+  const { page: rawPage } = Route.useSearch();
+  const page = Math.max(1, Math.floor(rawPage ?? 1));
+  const { data: subs = [], isPending, error } = useQuery({ queryKey: ["all-subs", "details-v3", page], queryFn: async () => {
+    const { data, error } = await supabase.from("submissions").select("*, applications(tasks(task_id, title, category, task_discrip, requirements, created_at), students(std_name, username, avatar_path, email, phone, cv, std_uni, skill, english_level, education_progress, cv_score))").order("submitted_at", { ascending: false }).order("std_id").order("task_id").range((page - 1) * 50, page * 50 - 1);
+    if (error) throw error;
+    return data ?? [];
+  } });
+  if (isPending) return <p role="status" className="mt-6">Loading submissions…</p>;
+  if (error) return <p role="alert" className="mt-6">Could not load submissions. Please try again.</p>;
+  return <div className="mt-6 space-y-3"><h2 className="font-display text-2xl">Submitted Solutions</h2>{subs.length === 0 && <p>No submissions yet.</p>}{subs.map((s) => <SubCard key={s.std_id + s.task_id} s={s} />)}<ListPagination tab="subs" page={page} hasNext={subs.length === 50} /></div>;
+}
+
+function SubCard({ s }: { s: { std_id: string; task_id: string; sol_link: string; solution_summary: string; submitted_at: string; applications: { tasks: CompanyTask | null; students: { std_name: string; username: string | null; avatar_path: string | null; email: string; phone: string[] | null; cv: string | null; std_uni: string | null; skill: string[]; english_level: string | null; education_progress: string | null; cv_score: number | null } | null } | null } }) {
   const qc = useQueryClient();
-  const [grade, setGrade] = useState(ev ? String(ev.grade) : "");
-  const [comment, setComment] = useState(ev?.comment ?? "");
+  const { data: ev } = useQuery({ queryKey: ["all-evs", s.std_id, s.task_id], queryFn: async () => {
+    const { data, error } = await supabase.from("evaluations").select("*").eq("std_id", s.std_id).eq("task_id", s.task_id).maybeSingle();
+    if (error) throw error;
+    return data;
+  } });
+  const { data: opening } = useQuery({ queryKey: ["all-openings", s.std_id, s.task_id], queryFn: async () => {
+    const { data, error } = await supabase.from("task_openings").select("opened_at").eq("std_id", s.std_id).eq("task_id", s.task_id).maybeSingle();
+    if (error) throw error;
+    return data;
+  } });
+  const openedAt = opening?.opened_at ?? null;
+  const [grade, setGrade] = useState<string | null>(null);
+  const [comment, setComment] = useState<string | null>(null);
   const results = readRequirementResults(ev?.requirement_results);
   const [view, setView] = useState<"student" | "task" | null>(null);
-  const [cvUrl, setCvUrl] = useState<string | null>(null);
+  const [cvFile, setCvFile] = useState<Blob | null>(null);
+  const [cvLoading, setCvLoading] = useState(false);
+  const { data: passedCount = 0 } = useQuery({ queryKey: ["student-passed-count", s.std_id], queryFn: async () => {
+    const { count, error } = await supabase.from("evaluations").select("task_id", { count: "exact", head: true }).eq("std_id", s.std_id).gte("grade", 70);
+    if (error) throw error;
+    return count ?? 0;
+  } });
   const st = s.applications?.students;
   const task = s.applications?.tasks;
   const m = useMutation({
     mutationFn: async () => {
-      const g = Number(grade);
-      if (grade === "" || Number.isNaN(g) || g < 0 || g > 100) throw new Error("Grade must be between 0 and 100");
-      const { error } = await supabase.from("evaluations").upsert({ std_id: s.std_id, task_id: s.task_id, grade: g, comment: comment.trim() || null, evaluated_at: new Date().toISOString(), evaluation_source: "Company", requirement_results: [] });
+      const gradeValue = grade ?? (ev ? String(ev.grade) : "");
+      const g = Number(gradeValue);
+      if (gradeValue === "" || Number.isNaN(g) || g < 0 || g > 100) throw new Error("Grade must be between 0 and 100");
+      const { error } = await supabase.from("evaluations").upsert({ std_id: s.std_id, task_id: s.task_id, grade: g, comment: (comment ?? ev?.comment ?? "").trim() || null, evaluated_at: new Date().toISOString(), evaluation_source: "Company", requirement_results: [] });
       if (error) throw error;
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["all-evs"] }); toast.success("Evaluation saved"); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["all-evs"] }); qc.invalidateQueries({ queryKey: ["student-passed-count", s.std_id] }); toast.success("Evaluation saved"); },
     onError: err,
   });
   return <article className="rounded-xl border bg-card/95 p-5 shadow-sm backdrop-blur-sm">
-    <div className="flex items-center gap-3"><button type="button" aria-label={`View ${st?.std_name ?? "student"} profile`} className="shrink-0 rounded-full" onClick={() => setView("student")}><StudentAvatar path={st?.avatar_path} name={st?.std_name ?? "Student"} /></button><div className="min-w-0"><h3 className="font-display text-lg"><button type="button" className="hover:underline" onClick={() => setView("student")}>{st?.std_name}</button> — <button type="button" className="text-primary hover:underline" onClick={() => setView("task")}>{task?.title}</button></h3>{st?.username && <p className="text-xs text-muted-foreground">@{st.username}</p>}</div></div>
-    <Dialog open={cvUrl !== null} onOpenChange={(o) => !o && setCvUrl(null)}><DialogContent className="max-w-4xl"><DialogHeader><DialogTitle>{st?.std_name} — CV</DialogTitle></DialogHeader>{cvUrl && <iframe title="Student CV" src={cvUrl} className="h-[75vh] w-full rounded-md border" />}</DialogContent></Dialog>
+    <div className="flex items-center gap-3"><button type="button" aria-label={`View ${st?.std_name ?? "student"} profile`} className="shrink-0 rounded-full" onClick={() => setView("student")}><StudentAvatar path={st?.avatar_path} name={st?.std_name ?? "Student"} /></button><div className="min-w-0"><h3 className="font-display text-lg"><button type="button" className="hover:underline" onClick={() => setView("student")}>{st?.std_name}</button> {isRecommended(passedCount) && <span className="text-sm font-semibold text-success">(Recommended)</span>} — <button type="button" className="text-primary hover:underline" onClick={() => setView("task")}>{task?.title}</button></h3>{st?.username && <p className="text-xs text-muted-foreground">@{st.username}</p>}</div></div>
+    <Dialog open={cvFile !== null} onOpenChange={(o) => !o && setCvFile(null)}><DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto"><DialogHeader><DialogTitle>{st?.std_name} — CV</DialogTitle></DialogHeader>{cvFile && <CvViewer file={cvFile} name={st?.std_name ?? "Student"} />}</DialogContent></Dialog>
     <Dialog open={view !== null} onOpenChange={(o) => !o && setView(null)}>
-      <DialogContent className="max-w-lg">
-        {view === "student" && st && <><DialogHeader><DialogTitle>{st.std_name}</DialogTitle></DialogHeader><div className="flex items-center gap-3"><StudentAvatar path={st.avatar_path} name={st.std_name} /><div className="text-sm">{st.username && <p>@{st.username}</p>}<p className="text-muted-foreground">{st.email}</p></div></div><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"><dt className="text-muted-foreground">Email</dt><dd>{st.email}</dd><dt className="text-muted-foreground">Phone</dt><dd>{st.phone?.length ? st.phone.join(", ") : "—"}</dd><dt className="text-muted-foreground">University</dt><dd>{st.std_uni ?? "—"}</dd><dt className="text-muted-foreground">Education</dt><dd>{st.education_progress ?? "—"}</dd><dt className="text-muted-foreground">English</dt><dd>{st.english_level ?? "—"}</dd><dt className="text-muted-foreground">CV score</dt><dd>{st.cv_score ?? 0}%</dd><dt className="text-muted-foreground">Skills</dt><dd>{st.skill?.length ? st.skill.join(", ") : "—"}</dd></dl>{st.cv && <Button className="mt-2" variant="outline" onClick={async () => { const { data, error } = await supabase.storage.from("cvs").createSignedUrl(st.cv!, 600); if (error || !data) { toast.error("Could not open the CV"); return; } setCvUrl(data.signedUrl); }}>View CV</Button>}</>}
-        {view === "task" && task && <><DialogHeader><DialogTitle>{task.title}</DialogTitle></DialogHeader><Badge variant="secondary" className="w-fit">{task.category}</Badge><p className="text-xs text-muted-foreground">Published: {formatDateTime(task.created_at)}</p><p className="whitespace-pre-wrap text-sm">{task.task_discrip}</p>{task.requirements?.trim() && <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Requirements</p><ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{task.requirements.split("\n").filter(Boolean).map((r) => <li key={r}>{r}</li>)}</ul></div>}</>}
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        {view === "student" && st && <><DialogHeader><DialogTitle>{st.std_name}</DialogTitle></DialogHeader><div className="flex items-center gap-3"><StudentAvatar path={st.avatar_path} name={st.std_name} /><div className="text-sm">{st.username && <p>@{st.username}</p>}<p className="text-muted-foreground">{st.email}</p></div></div><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"><dt className="text-muted-foreground">Email</dt><dd>{st.email}</dd><dt className="text-muted-foreground">Phone</dt><dd>{st.phone?.length ? st.phone.join(", ") : "—"}</dd><dt className="text-muted-foreground">University</dt><dd>{st.std_uni ?? "—"}</dd><dt className="text-muted-foreground">Education</dt><dd>{st.education_progress ?? "—"}</dd><dt className="text-muted-foreground">English</dt><dd>{st.english_level ?? "—"}</dd><dt className="text-muted-foreground">CV score</dt><dd>{st.cv_score ?? 0}%</dd><dt className="text-muted-foreground">Skills</dt><dd>{st.skill?.length ? st.skill.join(", ") : "—"}</dd></dl>{st.cv && <Button className="mt-2" variant="outline" disabled={cvLoading} onClick={async () => { setCvLoading(true); try { const { data, error } = await supabase.storage.from("cvs").download(st.cv!); if (error || !data) throw new Error("Could not open the CV"); setView(null); setCvFile(data); } catch { toast.error("Could not open the CV. Please try again."); } finally { setCvLoading(false); } }}>{cvLoading ? "Loading CV…" : "View CV"}</Button>}</>}
+        {view === "task" && task && <><DialogHeader><DialogTitle>{task.title}</DialogTitle></DialogHeader><CompanyTaskDetails task={task} onClose={() => setView(null)} /></>}
       </DialogContent>
     </Dialog>
     <div className="mt-3 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2"><p>Opened at: {formatDateTime(openedAt)}</p><p>Submitted at: {formatDateTime(s.submitted_at)}</p></div>
     <a href={s.sol_link} target="_blank" rel="noreferrer" className="mt-3 inline-block text-sm text-primary underline">{s.sol_link}</a>
     {s.solution_summary && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm">{s.solution_summary}</p>}
     {ev ? <div className="mt-4 rounded-lg border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium">{ev.grade}/100 · {ev.grade >= 70 ? "Passed" : "Did not pass"}</p><Badge variant="secondary">{ev.evaluation_source} evaluation</Badge></div>{ev.comment && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{ev.comment}</p>}{results.length > 0 && <ul className="mt-3 space-y-2">{results.map((r) => <li key={r.requirement} className="text-sm"><span className={r.met ? "font-medium text-success" : "font-medium text-destructive"}>{r.met ? "Met" : "Not met"}: </span>{r.requirement}{r.evidence && <p className="mt-1 text-xs text-muted-foreground">{r.evidence}</p>}</li>)}</ul>}</div> : <p className="mt-4 text-sm text-muted-foreground">Automatic evaluation is unavailable; you can evaluate this solution below.</p>}
-    <details className="mt-4"><summary className="cursor-pointer text-sm font-medium">Company review</summary><div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr_auto]"><Input aria-label="Grade" type="number" min={0} max={100} placeholder="Grade" value={grade} onChange={(e) => setGrade(e.target.value)} /><Input aria-label="Comment" placeholder="Comment" value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1000} /><Button onClick={() => m.mutate()} disabled={m.isPending}>{ev ? "Update" : "Evaluate"}</Button></div></details>
+    <details className="mt-4"><summary className="cursor-pointer text-sm font-medium">Company review</summary><div className="mt-3 grid gap-2 sm:grid-cols-[120px_1fr_auto]"><Input aria-label="Grade" type="number" min={0} max={100} placeholder="Grade" value={grade ?? (ev ? String(ev.grade) : "")} onChange={(e) => setGrade(e.target.value)} /><Input aria-label="Comment" placeholder="Comment" value={comment ?? ev?.comment ?? ""} onChange={(e) => setComment(e.target.value)} maxLength={1000} /><Button onClick={() => m.mutate()} disabled={m.isPending}>{ev ? "Update" : "Evaluate"}</Button></div></details>
   </article>;
 }
 

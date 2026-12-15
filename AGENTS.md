@@ -40,3 +40,7 @@ use the editor.
 - Age (18+) and GPA (0–4.00) rules live in `src/lib/student-rules.ts`; DB trigger `validate_student_dob` enforces 18+ too.
 - `eligibility_email_sent_at` (on `students`, the profile table) is set only via `claim_eligibility()` RPC, which re-counts passed evaluations server-side.
 - Account deletion runs in `deleteMyAccount` server fn with the admin client (rows, storage, auth user).
+
+- Company recommendation badges use the shared ten-passed-task threshold and a database count scoped to the student; never equate a single passed submission with recommendation.
+- Render private CV PDFs with client-loaded PDF.js in CvViewer, using authenticated storage downloads and revoked object URLs; do not embed the browser PDF plugin or upload CVs to external viewers.
+- CompanyTaskDetails owns task-detail editing and confirmed deletion, invalidating affected lists and metrics so all entry points stay consistent.

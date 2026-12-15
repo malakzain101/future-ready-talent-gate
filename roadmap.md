@@ -16,4 +16,9 @@
 - [x] Rebuild company profile with logo upload, description, and warm paper styling
 
 - [x] Verify student usernames are protected by a case-insensitive unique database index
-- [ ] Send a one-time English first-interview eligibility email after 10 passed tasks (blocked: sender domain setup; clarify whether exactly 70% counts)
+- [x] Replace the eligibility email requirement with the in-app congratulations card after 10 passed tasks (70% or more)
+
+- [x] Make company summary cards open Active Tasks, Started Tasks with opening times, and Submitted Solutions
+- [x] Show green Recommended only for students with 10 distinct passed tasks
+- [x] Add Edit and confirmed red Delete to task details opened from submissions
+- [x] Replace the embedded-browser CV frame with a working in-app PDF viewer and verify it
