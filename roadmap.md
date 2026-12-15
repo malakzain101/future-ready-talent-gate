@@ -22,3 +22,5 @@
 - [x] Show green Recommended only for students with 10 distinct passed tasks
 - [x] Add Edit and confirmed red Delete to task details opened from submissions
 - [x] Replace the embedded-browser CV frame with a working in-app PDF viewer and verify it
+
+- [x] Replace company Microtask branding with Kodar and use the original background logo in its profile and sidebar; verified in the browser

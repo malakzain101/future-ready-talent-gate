@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/company")({
     const { data } = await supabase.from("user_roles").select("role").eq("user_id", context.user.id);
     if (!data?.some((r) => r.role === "company")) throw redirect({ to: "/student" });
   },
-  head: () => ({ meta: [{ title: "Company workspace — Microtask" }, { name: "description", content: "Publish tasks, and evaluate submissions." }, { property: "og:title", content: "Microtask company workspace" }, { property: "og:description", content: "Manage tasks and submitted solutions." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({ meta: [{ title: "Company workspace — Kodar" }, { name: "description", content: "Publish tasks, and evaluate submissions." }, { property: "og:title", content: "Kodar company workspace" }, { property: "og:description", content: "Manage tasks and submitted solutions." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: CompanyPage,
 });
 
@@ -77,7 +77,7 @@ function CompanyHome({ company }: { company: Company }) {
         <div className="flex flex-col gap-6 p-6 sm:p-8 md:flex-row md:items-center">
           <CompanyLogo path={company.logo_path} name={company.comp_name} className="size-24 rounded-2xl border shadow-sm" />
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Microtask · Company workspace</p>
+            <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Kodar · Company workspace</p>
             <h1 className="mt-2 font-display text-3xl sm:text-4xl">Welcome back, {company.comp_name}</h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Publish meaningful tasks, and follow every submitted solution from one warm, simple workspace.</p>
           </div>
@@ -292,9 +292,9 @@ function CompanyProfile({ c, uid }: { c: Company; uid: string }) {
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">Company Profile</p>
             <h1 className="mt-1 font-display text-3xl">{c.comp_name}</h1>
-            <Badge variant="secondary" className="mt-3">{c.industry || "Microtask partner"}</Badge>
+            <Badge variant="secondary" className="mt-3">{c.industry || "Kodar partner"}</Badge>
           </div>
-          <div className="space-y-1.5 sm:max-w-xs"><Label htmlFor="company-logo">Company logo</Label><Input id="company-logo" type="file" accept="image/*" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} /><p className="text-xs text-muted-foreground">Image up to 5 MB. Initials appear until a logo is uploaded.</p></div>
+          <div className="space-y-1.5 sm:max-w-xs"><Label htmlFor="company-logo">Company logo</Label><Input id="company-logo" type="file" accept="image/*" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} /><p className="text-xs text-muted-foreground">Image up to 5 MB. The Kodar logo appears until a logo is uploaded.</p></div>
         </div>
       </section>
 

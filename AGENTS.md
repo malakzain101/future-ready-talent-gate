@@ -44,3 +44,4 @@ use the editor.
 - Company recommendation badges use the shared ten-passed-task threshold and a database count scoped to the student; never equate a single passed submission with recommendation.
 - Render private CV PDFs with client-loaded PDF.js in CvViewer, using authenticated storage downloads and revoked object URLs; do not embed the browser PDF plugin or upload CVs to external viewers.
 - CompanyTaskDetails owns task-detail editing and confirmed deletion, invalidating affected lists and metrics so all entry points stay consistent.
+- CompanyLogo uses the cropped background brand asset when no custom logo is uploaded, keeping the sidebar, Home and profile consistent.
